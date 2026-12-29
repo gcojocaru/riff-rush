@@ -7,37 +7,77 @@ header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{ju
 h1{margin:26px 0 4px;font-size:clamp(25px,5vw,42px)}p{color:#c1d4e4;font-size:14px;margin:6px 0 18px}
 article{padding:16px;background:#0c1428e6;border:1px solid #36516d;border-radius:18px;margin:16px 0}
 button,select{background:#20324a;color:white;border:1px solid #526988;border-radius:12px;padding:11px;font:bold 14px system-ui;cursor:pointer;max-width:100%}
-button:hover{border-color:white}#play{background:#ffda56;color:#10152a;min-width:92px}input{accent-color:#ffda56}input[type=range]{width:100%;margin:18px 0}canvas{width:100%;height:214px;display:block}#target{color:#ffda56;font-weight:bold}#heard{margin-left:auto}#position{font-variant-numeric:tabular-nums}
+button:hover{border-color:white}#solo[aria-pressed=true]{background:#86eaff;color:#091524}#play{background:#ffda56;color:#10152a;min-width:92px}input{accent-color:#ffda56}input[type=range]{width:100%;margin:18px 0}canvas{width:100%;height:214px;display:block}#target{color:#ffda56;font-weight:bold}#heard{margin-left:auto}#position{font-variant-numeric:tabular-nums}
 </style>
 <header><b>RIFF<i>RUSH</i> / LEARN</b><a href="./">Back to game</a></header>
 <h1>Wamintirile</h1>
-<p>Alternosfera · Standard tuning · Estimated single-note tab from the full mix. Some notes may follow other instruments.</p>
+<p>Alternosfera · Standard tuning · Estimated single-note tab. Isolated guitar may contain traces of other instruments.</p>
+<section><button id=solo aria-pressed=false>Guitar only</button><output id=mix>Full band</output><details style="margin-left:auto"><summary style="cursor:pointer;color:#86eaff">Tabs &amp; chords</summary><section style="margin:10px 0"><a target="_blank" rel="noopener noreferrer" href="https://www.songsterr.com/a/wsa/alternosfera-wamintirile-tab-s394069">Songsterr tab ↗</a><a target="_blank" rel="noopener noreferrer" href="https://www.tabulaturi.ro/acorduri/alternosfera/wamintirile-5169">Tabulaturi chords ↗</a><a target="_blank" rel="noopener noreferrer" href="https://chordify.net/chords/alternosfera-songs/wamintirile-version-5-11-chords">Chordify ↗</a><a target="_blank" rel="noopener noreferrer" href="https://tabs.ultimate-guitar.com/tab/alternosfera/wamintirile-guitar-pro-2005270">Ultimate Guitar ↗</a></section></details></section>
 <audio src="wamintirile.mp3" preload=auto></audio>
 <article>
 <section><span id=target>Loading tab…</span><output id=heard></output></section>
 <canvas aria-label="Guitar tab with high E at the top and low E at the bottom"></canvas>
 <section><button id=play disabled>Play</button><select id=speed aria-label="Speed"><option value=".25">25%</option><option selected value=".5">50%</option><option value=".75">75%</option><option value="1">100%</option></select><label><input id=wait type=checkbox disabled> Wait for correct note</label><span id=position></span></section>
 <input type=range id=seek min=0 max=301 step=".01" value=0 aria-label="Song position">
-<section><button id=back>← Previous</button><button id=next>Next →</button><button id=start>Set A</button><button id=end>Set B</button><button id=clear>Clear loop</button><output id=loop></output></section>
+<section><button id=first>First note</button><button id=back>← Previous</button><button id=next>Next →</button><button id=start>Set A</button><button id=end>Set B</button><button id=clear>Clear loop</button><output id=loop></output></section>
 </article>
 <article>
 <section><button id=connect>Connect guitar</button><select hidden id=device aria-label="Audio input"></select><output id=tuner>Tuner off</output></section>
 <p id=help style="margin:12px 0 0">Allow microphone access, then choose your guitar input. Use headphones and pick one clean note at a time. Audio stays on this device.</p>
 </article>
+<article id=score>
+<section><b>Guitar tab</b><label style="margin-left:auto"><input type=checkbox checked id=follow> Follow playback</label></section>
+<p>Click a fret to jump. Select ↻ to repeat a line. Lines are timed sections in standard tuning.</p>
+<div id=sheet></div>
+</article>
+<style>
+#sheet{height:min(520px,60vh);overflow:auto;scrollbar-color:#54778c #101c32}
+.phrase{position:relative;margin:6px 0 14px;height:180px;border-radius:8px;background:#16263b}
+.phrase.live{background:#203c50}
+.phrase button{padding:4px 8px;font: bold 13px monospace;border:0}
+.phrase .fret{position:absolute;transform:translate(-50%,-50%);border-radius:5px;background:#152138;color:#caf5ff;padding:2px 3px;z-index:1}
+.phrase button:hover,.phrase .current{background:#ffda56;color:#0c1428}
+.phrase .correct{background:#87ffa2;color:#0c1428}
+.staff{position:absolute;left:30px;right:16px;top:42px;height:111px;background:repeating-linear-gradient(#7291ac 0px 1px,transparent 1px 22px);border-inline:1px solid #b1cfdb}
+.staff span{position:absolute;left:-20px;transform:translateY(-50%);font:14px monospace;color:#a1c1d8}
+#cursor{position:absolute;top:-10px;height:132px;width:2px;background:#ffda56;box-shadow:0 0 9px #ffda56}
+</style>
 <script>
 const $=id=>document.getElementById(id),audio=document.querySelector('audio'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
 const strings=[64,59,55,50,45,40],labels=['e','B','G','D','A','E']
 const nameOf=n=>'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[n%12]+(Math.floor(n/12)-1)
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 let tab=[],index=0,running=false,holding=false,A=null,B=null,stream,ac,analyser,buffer,prior=null,latched=null,last=0,good=-1
+let mixURL='wamintirile.mp3',soloURL=null,solo=false
+$('solo').onclick=async()=>{
+ $('solo').disabled=true
+ try{
+  if(!soloURL){
+   $('mix').textContent='Loading guitar…'
+   const response=await fetch('guitar.mp3')
+   if(!response.ok)throw Error()
+   soloURL=URL.createObjectURL(await response.blob())
+  }
+  const t=audio.currentTime
+  solo=!solo
+  audio.src=solo?soloURL:mixURL
+  audio.currentTime=t
+  audio.playbackRate=+$('speed').value
+  run(running)
+  $('solo').setAttribute('aria-pressed',solo)
+  $('solo').textContent=solo?'Full band':'Guitar only'
+  $('mix').textContent=solo?'Isolated guitar':'Full band'
+ }catch{$('mix').textContent='Guitar unavailable. Try again.'}
+ finally{$('solo').disabled=false}
+}
 audio.preservesPitch=true
 audio.playbackRate=.5
 $('speed').onchange=()=>audio.playbackRate=+$('speed').value
-audio.oncanplay=async()=>{if((audio.seekable.length===0||audio.seekable.end(0)<.1)&&!audio.src.startsWith('blob:')){audio.oncanplay=null;const file=await (await fetch(audio.src)).blob();const t=audio.currentTime;audio.src=URL.createObjectURL(file);audio.currentTime=t;audio.playbackRate=+$('speed').value;run(running)}}
+audio.oncanplay=async()=>{if((audio.seekable.length===0||audio.seekable.end(0)<.1)&&!audio.src.startsWith('blob:')){audio.oncanplay=null;const file=await (await fetch(audio.src)).blob();const t=audio.currentTime;mixURL=URL.createObjectURL(file);if(solo)return;audio.src=mixURL;audio.currentTime=t;audio.playbackRate=+$('speed').value;run(running)}}
 audio.onloadedmetadata=()=>$('seek').max=audio.duration
 fetch('tab.json').then(r=>r.json()).then(rows=>{
  tab=rows.map(([t,n])=>{const string=strings.findIndex(v=>v<=n);return {t,n,string,fret:n-strings[string]}})
- $('play').disabled=false
+ buildSheet();$('play').disabled=false
 }).catch(()=>$('target').textContent='Tab unavailable. Reload to try again.')
 function run(on){
  running=on
@@ -54,6 +94,7 @@ function jump(t){
 }
 $('play').onclick=()=>{if(audio.ended)jump(A??0);run(!running)}
 $('seek').oninput=()=>jump(+$('seek').value)
+$("first").onclick=()=>{if(tab.length){A=B=null;$("loop").textContent="";jump(tab[0].t)}}
 function step(d){if(tab.length){run(false);jump(tab[Math.min(tab.length-1,Math.max(0,index+d))].t)}}
 $('back').onclick=()=>step(-1)
 $('next').onclick=()=>step(1)
@@ -125,6 +166,64 @@ async function connect(id){
 $('connect').onclick=()=>stream?disconnect():connect()
 $('device').onchange=()=>connect($('device').value)
 window.onpagehide=()=>{run(false);disconnect()}
+const sheet=$('sheet'),cursor=document.createElement('div')
+cursor.id='cursor'
+let secondsPerLine=0,lines=[],buttons=[],activeLine=-1,previousNote,previousGood
+function buildSheet(){
+ secondsPerLine=Math.max(2,Math.floor((sheet.clientWidth-50)/105))
+ sheet.replaceChildren()
+ activeLine=-1;previousNote=previousGood=null
+ lines=Array.from({length:Math.ceil((tab.at(-1).t+.2)/secondsPerLine)},(_,i)=>{
+  const from=i*secondsPerLine,to=from+secondsPerLine
+  const row=document.createElement('div')
+  row.className='phrase'
+  const loop=document.createElement('button')
+  loop.textContent='↻ '+clock(from)+' – '+clock(Math.min(to,audio.duration||301))
+  loop.onclick=()=>{
+   A=from;B=Math.min(to,audio.duration||301)
+   $('loop').textContent=clock(A)+' – '+clock(B)
+   jump(A);run(true)
+  }
+  const staff=document.createElement('div')
+  staff.className='staff'
+  labels.forEach((label,j)=>{
+   const string=document.createElement('span')
+   string.textContent=label;string.style.top=j*22+'px';staff.append(string)
+  })
+  row.append(loop,staff);sheet.append(row)
+  return staff
+ })
+ buttons=tab.map((note,i)=>{
+  const button=document.createElement('button')
+  button.className='fret'
+  button.textContent=note.fret
+  button.title=clock(note.t)+' · '+nameOf(note.n)+' · String '+(note.string+1)
+  button.style.top=note.string*22+'px'
+  button.style.left=100*(note.t%secondsPerLine)/secondsPerLine+'%'
+  button.onclick=()=>jump(note.t)
+  lines[Math.floor(note.t/secondsPerLine)].append(button)
+  return button
+ })
+}
+function updateSheet(t){
+ const line=Math.min(lines.length-1,Math.floor(t/secondsPerLine))
+ if(activeLine!==line){
+  lines[activeLine]?.parentElement.classList.remove('live')
+  const row=lines[line].parentElement
+  row.classList.add('live');lines[line].append(cursor)
+  if($('follow').checked)sheet.scrollTop=row.offsetTop-lines[0].parentElement.offsetTop
+  activeLine=line
+ }
+ cursor.style.left=Math.min(100,100*(t/secondsPerLine-line))+'%'
+ if(previousNote!==index){
+  buttons[previousNote]?.classList.remove('current');buttons[index]?.classList.add('current');previousNote=index
+ }
+ if(previousGood!==good){
+  buttons[previousGood]?.classList.remove('correct');buttons[good]?.classList.add('correct');previousGood=good
+ }
+}
+$('follow').onchange=()=>{lines[activeLine]?.parentElement.classList.remove('live');activeLine=-1}
+addEventListener('resize',()=>{if(tab.length)buildSheet()})
 function draw(now){
  requestAnimationFrame(draw)
  if(!tab.length)return
@@ -135,6 +234,7 @@ function draw(now){
   else if(!$('wait').checked)while(tab[index]&&t>tab[index].t+.17)index++
  }
  if(analyser&&now-last>33){last=now;listen()}
+ updateSheet(t)
  const note=tab[index]
  $('target').textContent=note?(holding?'Play ':'Target ')+nameOf(note.n)+' · String '+(note.string+1)+' · '+(note.fret?'Fret '+note.fret:'Open'):'End of tab'
  $('seek').value=t;$('position').textContent=clock(t)+' / '+clock(+$('seek').max)
