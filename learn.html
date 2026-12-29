@@ -1,0 +1,155 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Learn Wamintirile · Riff Rush</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at top,#234459,#090e1d 65%);min-height:100vh;color:white;font:16px system-ui;margin:auto;max-width:940px;padding:3vw}
+header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}b,h1{font-weight:1000;font-style:italic;letter-spacing:-1px}b{font-size:23px}i{color:#ff528e}a,output{color:#86eaff}
+h1{margin:26px 0 4px;font-size:clamp(25px,5vw,42px)}p{color:#c1d4e4;font-size:14px;margin:6px 0 18px}
+article{padding:16px;background:#0c1428e6;border:1px solid #36516d;border-radius:18px;margin:16px 0}
+button,select{background:#20324a;color:white;border:1px solid #526988;border-radius:12px;padding:11px;font:bold 14px system-ui;cursor:pointer;max-width:100%}
+button:hover{border-color:white}#play{background:#ffda56;color:#10152a;min-width:92px}input{accent-color:#ffda56}input[type=range]{width:100%;margin:18px 0}canvas{width:100%;height:214px;display:block}#target{color:#ffda56;font-weight:bold}#heard{margin-left:auto}#position{font-variant-numeric:tabular-nums}
+</style>
+<header><b>RIFF<i>RUSH</i> / LEARN</b><a href="./">Back to game</a></header>
+<h1>Wamintirile</h1>
+<p>Alternosfera · Standard tuning · Estimated single-note tab from the full mix. Some notes may follow other instruments.</p>
+<audio src="wamintirile.mp3" preload=auto></audio>
+<article>
+<section><span id=target>Loading tab…</span><output id=heard></output></section>
+<canvas aria-label="Guitar tab with high E at the top and low E at the bottom"></canvas>
+<section><button id=play disabled>Play</button><select id=speed aria-label="Speed"><option value=".25">25%</option><option selected value=".5">50%</option><option value=".75">75%</option><option value="1">100%</option></select><label><input id=wait type=checkbox disabled> Wait for correct note</label><span id=position></span></section>
+<input type=range id=seek min=0 max=301 step=".01" value=0 aria-label="Song position">
+<section><button id=back>← Previous</button><button id=next>Next →</button><button id=start>Set A</button><button id=end>Set B</button><button id=clear>Clear loop</button><output id=loop></output></section>
+</article>
+<article>
+<section><button id=connect>Connect guitar</button><select hidden id=device aria-label="Audio input"></select><output id=tuner>Tuner off</output></section>
+<p id=help style="margin:12px 0 0">Allow microphone access, then choose your guitar input. Use headphones and pick one clean note at a time. Audio stays on this device.</p>
+</article>
+<script>
+const $=id=>document.getElementById(id),audio=document.querySelector('audio'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const strings=[64,59,55,50,45,40],labels=['e','B','G','D','A','E']
+const nameOf=n=>'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[n%12]+(Math.floor(n/12)-1)
+const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+let tab=[],index=0,running=false,holding=false,A=null,B=null,stream,ac,analyser,buffer,prior=null,latched=null,last=0,good=-1
+audio.preservesPitch=true
+audio.playbackRate=.5
+$('speed').onchange=()=>audio.playbackRate=+$('speed').value
+audio.oncanplay=async()=>{if((audio.seekable.length===0||audio.seekable.end(0)<.1)&&!audio.src.startsWith('blob:')){audio.oncanplay=null;const file=await (await fetch(audio.src)).blob();const t=audio.currentTime;audio.src=URL.createObjectURL(file);audio.currentTime=t;audio.playbackRate=+$('speed').value;run(running)}}
+audio.onloadedmetadata=()=>$('seek').max=audio.duration
+fetch('tab.json').then(r=>r.json()).then(rows=>{
+ tab=rows.map(([t,n])=>{const string=strings.findIndex(v=>v<=n);return {t,n,string,fret:n-strings[string]}})
+ $('play').disabled=false
+}).catch(()=>$('target').textContent='Tab unavailable. Reload to try again.')
+function run(on){
+ running=on
+ $('play').textContent=on?'Pause':'Play'
+ if(on&&!holding)audio.play().catch(e=>{if(e.name!=='AbortError'){run(false);$('heard').textContent='Playback unavailable'}})
+ else audio.pause()
+}
+function jump(t){
+ holding=false;good=-1
+ audio.currentTime=t
+ index=tab.findIndex(x=>x.t>=t-.015)
+ if(index<0)index=tab.length
+ if(running)run(true)
+}
+$('play').onclick=()=>{if(audio.ended)jump(A??0);run(!running)}
+$('seek').oninput=()=>jump(+$('seek').value)
+function step(d){if(tab.length){run(false);jump(tab[Math.min(tab.length-1,Math.max(0,index+d))].t)}}
+$('back').onclick=()=>step(-1)
+$('next').onclick=()=>step(1)
+$('start').onclick=()=>{A=audio.currentTime;B=null;$('loop').textContent='A '+clock(A)}
+$('end').onclick=()=>{
+ A??=0
+ if(audio.currentTime<A+.3){$('loop').textContent='Set B after A';return}
+ B=audio.currentTime;$('loop').textContent=clock(A)+' – '+clock(B);jump(A)
+}
+$('clear').onclick=()=>{A=B=null;$('loop').textContent=''}
+$('wait').onchange=()=>{if(holding){holding=false;index++;run(running)}}
+audio.onended=()=>{if(B!==null)jump(A);else run(false)}
+function pitch(samples,rate){
+ let power=0
+ for(const v of samples)power+=v*v
+ if(power/samples.length<.000012)return null
+ const limit=Math.min(samples.length>>1,Math.ceil(rate/70)),d=new Float32Array(limit+1)
+ let sum=0
+ for(let lag=1;lag<=limit;lag++){
+  let diff=0
+  for(let i=0;i<limit;i++){const v=samples[i]-samples[i+lag];diff+=v*v}
+  sum+=diff;d[lag]=diff*lag/(sum||1)
+  if(lag>rate/1200&&d[lag-1]<.16&&d[lag]>d[lag-1]){
+   const a=d[lag-2],b=d[lag-1],c=d[lag]
+   return 69+12*Math.log2(rate/(lag-1+.5*(a-c)/(a-2*b+c))/440)
+  }
+ }
+ return null
+}
+function listen(){
+ analyser.getFloatTimeDomainData(buffer)
+ const p=pitch(buffer,ac.sampleRate)
+ if(p===null||!Number.isFinite(p)){prior=latched=null;$('tuner').textContent='Pick a string';return}
+ const n=Math.round(p),cents=Math.round((p-n)*100)
+ $('tuner').textContent=nameOf(n)+' · '+(cents>0?'+':'')+cents+' cents'
+ $('tuner').style.color=Math.abs(cents)<10?'#87ffa2':'#ffda56'
+ if(prior!==n){prior=n;latched=null;return}
+ if(!running||latched===n||!tab[index])return
+ const note=tab[index]
+ if(!holding&&Math.abs(audio.currentTime-note.t)>.17)return
+ latched=n
+ if(n!==note.n){$('heard').textContent='Heard '+nameOf(n);$('heard').style.color='#ffa88c';return}
+ good=index++;$('heard').textContent='✓ '+nameOf(n);$('heard').style.color='#87ffa2'
+ if(holding){holding=false;run(true)}
+}
+function disconnect(){
+ stream?.getTracks().forEach(t=>t.stop());stream=null
+ ac?.close();ac=null;analyser=null;prior=latched=null
+ $('device').hidden=true;$('connect').textContent='Connect guitar';$('tuner').textContent='Tuner off'
+ $('wait').disabled=true;$('wait').checked=false;$('wait').onchange()
+}
+async function connect(id){
+ disconnect()
+ $('connect').disabled=true
+ try{
+  ac=new AudioContext();await ac.resume()
+  stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+  analyser=ac.createAnalyser();analyser.fftSize=4096;buffer=new Float32Array(4096)
+  ac.createMediaStreamSource(stream).connect(analyser)
+  const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')
+  $('device').replaceChildren(...devices.map(d=>new Option(d.label||'Audio input',d.deviceId)))
+  const track=stream.getAudioTracks()[0]
+  $('device').value=track.getSettings().deviceId;track.onended=disconnect
+  $('connect').textContent='Disconnect';$('device').hidden=false;$('wait').disabled=false
+  $('help').textContent='Pick one note at a time. Mute between repeated notes. Green means you matched the pitch. Audio stays on this device.'
+ }catch{disconnect();$('help').textContent='Check your input device and microphone permission, then reconnect.'}
+ finally{$('connect').disabled=false}
+}
+$('connect').onclick=()=>stream?disconnect():connect()
+$('device').onchange=()=>connect($('device').value)
+window.onpagehide=()=>{run(false);disconnect()}
+function draw(now){
+ requestAnimationFrame(draw)
+ if(!tab.length)return
+ if(running&&B!==null&&audio.currentTime>=B)jump(A)
+ let t=audio.currentTime
+ if(running&&tab[index]&&!holding){
+  if($('wait').checked&&t>=tab[index].t){holding=true;audio.pause();audio.currentTime=t=tab[index].t}
+  else if(!$('wait').checked)while(tab[index]&&t>tab[index].t+.17)index++
+ }
+ if(analyser&&now-last>33){last=now;listen()}
+ const note=tab[index]
+ $('target').textContent=note?(holding?'Play ':'Target ')+nameOf(note.n)+' · String '+(note.string+1)+' · '+(note.fret?'Fret '+note.fret:'Open'):'End of tab'
+ $('seek').value=t;$('position').textContent=clock(t)+' / '+clock(+$('seek').max)
+ const w=canvas.clientWidth,d=devicePixelRatio,x0=Math.max(60,w*.21)
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(214*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(214*d)}
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,214);ctx.font='bold 15px monospace';ctx.textAlign='center'
+ ctx.fillStyle='#ffda56';ctx.fillRect(x0-1,10,2,194)
+ for(let i=0;i<6;i++){let y=30+i*31;ctx.fillStyle='#627b95';ctx.fillRect(24,y,w-24,1+i*.32);ctx.fillStyle='white';ctx.fillText(labels[i],10,y+5)}
+ for(let i=Math.max(0,index-10);i<tab.length;i++){
+  let n=tab[i],x=x0+(n.t-t)*Math.max(130,w/5),y=30+n.string*31
+  if(x>w+15)break
+  if(x<36)continue
+  ctx.fillStyle=i===good?'#87ffa2':i===index?'#ffda56':i<index?'#708293':'#86eaff'
+  ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fill();ctx.fillStyle='#071328';ctx.fillText(n.fret,x,y+5)
+ }
+}
+requestAnimationFrame(draw)
+</script>

@@ -29,7 +29,7 @@ dialog select{width:100%;padding:12px;border-radius:9px;background:#33234b;color
 #learn button.active,#done{background:#ffda56;color:#170d2e}
 #monitor{min-height:42px}
 #done{float:right}
-@media(max-width:580px){header button{padding:9px 7px;font-size:12px}}
+@media(max-width:580px){header b{font-size:17px}header button{padding:9px 7px;font-size:12px}}
 </style>
 <dialog id=setup aria-label="MIDI guitar">
 <h2>MIDI guitar</h2>
@@ -41,7 +41,7 @@ dialog select{width:100%;padding:12px;border-radius:9px;background:#33234b;color
 <button id=resetMap>Reset notes</button> <button id=done>Done</button>
 </dialog>
 <canvas></canvas>
-<header><b>RIFF<i>RUSH</i></b><div><button id=midi>MIDI</button> <button id=sound>Sound on</button> <button id=pause hidden>Pause</button></div></header>
+<header><b>RIFF<i>RUSH</i></b><div><a href="learn.html" style="color:#ffda56;margin-right:8px;font-size:14px">Learn</a><button id=midi>MIDI</button> <button id=sound>Sound on</button> <button id=pause hidden>Pause</button></div></header>
 <aside><small>SCORE</small><strong id=score>000000</strong></aside><aside><small>COMBO</small><strong id=combo>0×</strong></aside>
 <main><h2 id=result></h2><button id=start>▶ &nbsp; PLAY</button><p id=hint>Press D F J K or tap the lanes on the beat</p></main>
 <dialog id=tracks aria-label="Choose music">
