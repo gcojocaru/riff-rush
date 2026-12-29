@@ -165,30 +165,6 @@ audio.onended = () => {
   if (B !== null && running) jump(A)
   else run(false)
 }
-function pitch(samples, rate) {
-  let power = 0
-  for (const v of samples) power += v * v
-  if (power / samples.length < 0.000012) return null
-  const limit = Math.min(samples.length >> 1, Math.ceil(rate / 70)),
-    d = new Float32Array(limit + 1)
-  let sum = 0
-  for (let lag = 1; lag <= limit; lag++) {
-    let diff = 0
-    for (let i = 0; i < limit; i++) {
-      const v = samples[i] - samples[i + lag]
-      diff += v * v
-    }
-    sum += diff
-    d[lag] = (diff * lag) / (sum || 1)
-    if (lag > rate / 1200 && d[lag - 1] < 0.16 && d[lag] > d[lag - 1]) {
-      const a = d[lag - 2],
-        b = d[lag - 1],
-        c = d[lag]
-      return 69 + 12 * Math.log2(rate / (lag - 1 + (0.5 * (a - c)) / (a - 2 * b + c)) / 440)
-    }
-  }
-  return null
-}
 function listen() {
   analyser.getFloatTimeDomainData(buffer)
   const p = pitch(buffer, ac.sampleRate)
@@ -213,57 +189,6 @@ function listen() {
   latched = n
   checkNote(n)
 }
-function disconnect() {
-  stream?.getTracks().forEach((t) => t.stop())
-  stream = null
-  ac?.close()
-  ac = null
-  analyser = null
-  prior = latched = null
-  $('device').hidden = true
-  $('connect').textContent = 'Connect guitar'
-  $('tuner').textContent = 'Tuner off'
-  $('inputs').querySelector('span').textContent = 'Connect guitar'
-}
-async function connect(id) {
-  disconnect()
-  $('connect').disabled = true
-  try {
-    ac = new AudioContext()
-    await ac.resume()
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        deviceId: id ? { exact: id } : undefined,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      },
-    })
-    analyser = ac.createAnalyser()
-    analyser.fftSize = 4096
-    buffer = new Float32Array(4096)
-    ac.createMediaStreamSource(stream).connect(analyser)
-    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
-      (d) => d.kind === 'audioinput',
-    )
-    $('device').replaceChildren(...devices.map((d) => new Option(d.label || 'Audio input', d.deviceId)))
-    const track = stream.getAudioTracks()[0]
-    $('device').value = track.getSettings().deviceId
-    track.onended = disconnect
-    $('connect').textContent = 'Disconnect'
-    $('device').hidden = false
-    $('inputs').querySelector('span').textContent = 'Guitar connected'
-    $('help').textContent =
-      'Pick one note at a time. Mute between repeated notes. Green means you matched the pitch. Audio stays on this device.'
-  } catch {
-    disconnect()
-    $('help').textContent = 'Check your input device and microphone permission, then reconnect.'
-  } finally {
-    $('connect').disabled = false
-  }
-}
-$('connect').onclick = () => (stream ? disconnect() : connect())
-$('device').onchange = () => connect($('device').value)
 window.onpagehide = () => {
   run(false)
   disconnect()

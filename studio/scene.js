@@ -1,14 +1,14 @@
 // Paint a twilight panorama at the current banner's aspect ratio.
-function landscape(canvas) {
+function landscape(canvas, stage = false) {
   const c = canvas.getContext('2d'),
     h = 260,
-    w = Math.max(440, Math.round((canvas.clientWidth * h) / canvas.clientHeight))
+    w = Math.max(stage ? 1 : 440, Math.round((canvas.clientWidth * h) / canvas.clientHeight))
   canvas.width = w * 2
   canvas.height = h * 2
   c.scale(2, 2)
   let seed = 773
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const moon = w * 0.72,
+  const moon = w * (stage ? 0.5 : 0.72),
     lake = 147
   function gradient(y, end, colors) {
     const g = c.createLinearGradient(0, y, 0, end)
@@ -173,6 +173,7 @@ function landscape(canvas) {
       '#3a2459',
     )
   }
+  if (stage) return
   const shade = c.createLinearGradient(0, 0, w, 0)
   shade.addColorStop(0, '#0f1027fa')
   shade.addColorStop(0.23, '#14122ad9')

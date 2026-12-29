@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guitar Highway · Wamintirile | Riff Rush</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="studio/practice.css" />
+  <link rel="stylesheet" href="highway/highway.css" />
+  <body>
+    <header>
+      <nav>
+        <a href="./" class="brand" aria-label="Riff Rush game"
+          ><svg viewBox="0 0 40 40">
+            <path d="M3 8Q5 1 20 2T37 8Q41 17 24 36Q20 40 16 36Q-1 17 3 8Z" fill="currentColor" />
+            <path d="M22 5 10 21h9l-2 11 13-17h-9Z" fill="#0d101b" /></svg
+          >RIFF<em>RUSH</em></a
+        >
+        <div class="modes" aria-label="Play mode">
+          <button data-mode="watch"><i data-i="headphones"></i>Watch</button>
+          <button data-mode="learn" aria-pressed="true"><i data-i="book-open"></i>Learn</button>
+          <button data-mode="perform"><i data-i="zap"></i>Perform</button>
+        </div>
+        <div class="tools">
+          <a href="learn.html" title="Practice studio" aria-label="Practice studio"
+            ><i data-i="list-music"></i><span>Studio</span></a
+          >
+          <button class="outline" id="inputs"><i data-i="plug"></i><span>Connect guitar</span></button>
+        </div>
+      </nav>
+    </header>
+    <div id="stage">
+      <canvas id="view" aria-hidden="true"></canvas>
+      <canvas
+        id="road"
+        aria-label="Six-string note highway. Fret numbers travel down the strings to the glowing line."
+      ></canvas>
+      <div id="title"><strong>Wamintirile</strong><small>Alternosfera</small></div>
+      <div id="utilities">
+        <button id="helpBtn" aria-label="How to play" title="How to play">
+          <i data-i="circle-help"></i>
+        </button>
+        <button id="settingsBtn" aria-label="Sound and timing" title="Sound and timing">
+          <i data-i="sliders-horizontal"></i>
+        </button>
+      </div>
+      <div id="targetPanel" class="hud">
+        <small id="cue">Target note</small>
+        <strong id="pitchName">–</strong><b id="finger">Loading…</b>
+        <div id="course"></div>
+        <canvas id="placement" width="360" height="178" aria-hidden="true"></canvas>
+      </div>
+      <div id="progressPanel" class="hud">
+        <small id="pointLabel">Matched</small><strong id="points">0</strong> <b id="combo">0× streak</b>
+        <div id="record"></div>
+      </div>
+      <div id="response" role="status"></div>
+      <div id="pads"></div>
+      <div id="tip"></div>
+    </div>
+    <div id="deck">
+      <div class="timeline">
+        <time id="time">0:00</time>
+        <div id="bar">
+          <canvas id="waveform"></canvas
+          ><input
+            id="scrub"
+            type="range"
+            aria-label="Song position"
+            min="0"
+            max="300.9"
+            step=".01"
+            value="0"
+          />
+        </div>
+        <time id="duration">5:00</time>
+      </div>
+      <div id="controls">
+        <div class="left">
+          <label title="Playback speed"
+            ><i data-i="gauge"></i
+            ><select id="tempo" aria-label="Playback speed">
+              <option value=".25">0.25×</option>
+              <option value=".5" selected>0.5×</option>
+              <option value=".75">0.75×</option>
+              <option value="1">1×</option>
+            </select></label
+          >
+          <button
+            id="cycle"
+            title="Repeat 10 seconds from here"
+            aria-label="Repeat 10 seconds from here"
+            aria-pressed="false"
+          >
+            <i data-i="repeat"></i><span>Loop 10s</span>
+          </button>
+        </div>
+        <div class="center">
+          <button id="restart" title="Restart" aria-label="Restart"><i data-i="rotate-ccw"></i></button>
+          <button id="prev" title="Previous note" aria-label="Previous note">
+            <i data-i="skip-back"></i>
+          </button>
+          <button id="toggle" class="primary" aria-label="Play" disabled><i data-i="play"></i></button>
+          <button id="next" title="Next note" aria-label="Next note">
+            <i data-i="skip-forward"></i>
+          </button>
+          <button id="screen" aria-label="Toggle full screen" title="Full screen">
+            <i data-i="expand"></i>
+          </button>
+        </div>
+        <div class="right">
+          <label
+            ><i data-i="audio-lines"></i
+            ><select id="track" aria-label="Audio track">
+              <option value="wamintirile.mp3">Full band</option>
+              <option value="guitar.mp3">Guitar only</option>
+              <option value="highway/backing.mp3">No guitar</option>
+            </select></label
+          >
+          <button id="sound" aria-label="Mute"><i data-i="volume-2"></i></button>
+        </div>
+      </div>
+    </div>
+    <audio preload="auto"></audio>
+    <dialog id="setup">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Guitar input</h2>
+      <p id="help">
+        Allow microphone access, then choose your guitar input. Wear headphones and pick one clean note
+        at a time. Audio stays on this device.
+      </p>
+      <div class="inputrow">
+        <button id="connect" class="primary">Connect guitar</button
+        ><select hidden id="device" aria-label="Audio input"></select>
+      </div>
+      <div class="meter">
+        <output id="tuner">Tuner off</output>
+        <div class="scale"><span id="needle"></span></div>
+        Flat <span style="float: right">Sharp</span>
+      </div>
+    </dialog>
+
+    <dialog id="guide">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Play the highway</h2>
+      <p>
+        Strings run from low E on the left to high E on the right. Each colored block shows a fret
+        number. Zero means an open string. Play when it reaches the glowing line.
+      </p>
+      <p>
+        <b>Watch</b> follows the song automatically. <b>Learn</b> waits for you and lets you try again.
+        <b>Perform</b> scores pitch and timing continuously. Restart to begin a fresh run. Seeking resets
+        the score.
+      </p>
+      <p>
+        Connect your guitar for pitch detection. Use headphones and mute between repeated notes. With no
+        input connected, tap a lane or use A S D F G H to practice string timing. Space plays or pauses.
+        Arrow keys step through notes.
+      </p>
+      <p>
+        Choose Guitar only to hear the isolated part, or No guitar to play over the backing. The 497
+        single notes are estimated from the recording. Suggested fingerings and isolated audio may be
+        imperfect.
+      </p>
+      <a href="learn.html">Open Practice Studio ↗</a>
+    </dialog>
+    <dialog id="settings">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Sound &amp; timing</h2>
+      <p>
+        <label
+          >Playback volume <input id="level" type="range" min="0" max="1" step=".01" value=".85"
+        /></label>
+      </p>
+      <p>
+        <label
+          >Guitar input delay <output id="delayText"></output
+          ><input type="range" min="0" max="300" step="5" value="75" id="delay"
+        /></label>
+      </p>
+      <p>Increase the delay if on-time notes register late. This applies only to your guitar input.</p>
+      <label><input type="checkbox" id="adaptive" /> Slow down after two wrong notes in Learn</label
+      ><br /><br /><label><input type="checkbox" id="motion" /> Reduce motion effects</label>
+    </dialog>
+    <dialog id="results">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2 id="summary"></h2>
+      <p id="details"></p>
+      <button class="primary" id="retry">Play again</button
+      ><button id="review">Practice missed section</button>
+    </dialog>
+    <script src="studio/scene.js"></script>
+    <script src="studio/peaks.js"></script>
+    <script src="studio/pitch.js"></script>
+    <script src="highway/render.js"></script>
+    <script src="highway/play.js"></script>
+    <script src="studio/input.js"></script>
+  </body>
+</html>
