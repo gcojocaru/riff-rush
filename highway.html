@@ -36,7 +36,14 @@
       ></canvas>
       <div id="title">
         <strong>Wamintirile</strong><small>Alternosfera</small>
-        <button id="openScore" disabled><i data-i="list-music"></i> Import tab</button>
+        <div id="lessonTools">
+          <button id="sectionsBtn" disabled title="Sections and progress">
+            <i data-i="audio-waveform"></i><span>Sections</span>
+          </button>
+          <button id="openScore" disabled aria-label="Import tab" title="Import tab">
+            <i data-i="list-music"></i><span>Import tab</span>
+          </button>
+        </div>
       </div>
       <div id="utilities">
         <button
@@ -241,12 +248,59 @@
       </div>
       <button id="builtin">Return to estimated Wamintirile tab</button>
     </dialog>
+    <dialog id="sections" aria-labelledby="sectionsTitle">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <div class="kicker">Learn · Practice history</div>
+      <h2 id="sectionsTitle">Song sections</h2>
+      <div id="sectionTotals"></div>
+      <div class="lessonOptions">
+        <label
+          >Speed
+          <select id="partSpeed" aria-label="Section speed"></select
+        ></label>
+        <label><input type="checkbox" id="repeatPart" /> Repeat &amp; speed up</label>
+      </div>
+      <div id="sectionList"></div>
+      <button id="leavePart" hidden>Exit section practice</button>
+      <p id="historyHint"></p>
+    </dialog>
+    <dialog id="partResult" aria-labelledby="partTitle">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <div class="kicker" id="partGrade"></div>
+      <h2 id="partTitle"></h2>
+      <div id="partStats"></div>
+      <p id="partAdvice"></p>
+      <div class="fingerControls">
+        <button id="partAgain">Retry</button>
+        <button id="partMenu">Sections</button>
+        <button id="partNext" class="primary">Next section</button>
+      </div>
+    </dialog>
     <dialog id="fingers">
       <form method="dialog">
         <button aria-label="Close"><i data-i="x"></i></button>
       </form>
+      <div class="kicker">Guitar guide</div>
       <h2>Fretting hand</h2>
       <p id="handHint"></p>
+      <div id="neckView" hidden>
+        <canvas
+          id="neck"
+          width="1200"
+          height="660"
+          aria-label="3D fretboard. Drag to rotate or use the arrow keys."
+          tabindex="0"
+        ></canvas>
+        <div id="neckLabels" aria-hidden="true"></div>
+      </div>
+      <div id="viewTools" hidden>
+        <button id="faceView">Front</button><button id="angleView">Angle</button>
+        <button id="showHand" aria-pressed="true">Fingers</button><span>Drag to rotate</span>
+      </div>
       <canvas id="largeHand" width="820" height="600"></canvas>
       <div class="fingerControls">
         <button id="handPrev">← Previous</button><button id="handPlay" class="primary">Play</button
@@ -254,8 +308,9 @@
       </div>
       <button id="handHit" hidden>Play string</button>
       <p>
-        1 index · 2 middle · 3 ring · 4 little finger. Zero is open. Suggested positions follow the score
-        when fingering is provided.
+        <span id="neckLegend"
+          >The diagram numbers fingers from 1 (index) to 4 (little finger). Zero means open.</span
+        >
       </p>
     </dialog>
     <dialog id="guide">
@@ -264,13 +319,19 @@
       </form>
       <h2>Play the highway</h2>
       <p>
+        Sections saves your best first-try accuracy and streak on this device. In repeat mode, two clean
+        passes increase the speed. Stepping through notes or seeking exits section practice. Tap the hand
+        to explore a 3D fretboard. Drag to turn it or hide the fingers to see the strings.
+      </p>
+      <p>
         Smart practice repeats up to six attacks. After an error the next pass slows down. Two clean
-        passes resume the song at your previous speed. Tap the hand to enlarge it.
+        passes resume the song at your previous speed.
       </p>
       <p>
         Import a score for your own lesson. Choose Strum together for whole chords. Hit all the lit
         strings together, then mute before the next attack. The guitar check estimates pitches and cannot
-        distinguish identical notes played on different strings. The hand shows the highest note.
+        distinguish identical notes played on different strings. The 3D neck marks every chord pitch and
+        suggests a grip for simple shapes.
       </p>
       <p>
         Strings run from low E on the left to high E on the right. Each colored block shows a fret
@@ -329,6 +390,7 @@
     <script src="studio/pitch.js"></script>
     <script src="highway/render.js"></script>
     <script src="highway/fingering.js"></script>
+    <script src="highway/sections.js"></script>
     <script src="highway/play.js"></script>
     <script src="highway/coach.js"></script>
     <script src="highway/score.js"></script>

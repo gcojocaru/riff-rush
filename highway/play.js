@@ -76,7 +76,7 @@ let scoreKey = 'rushPerformance',
   previewPeaks = null
 $('handButton').onclick = () => {
   $('fingers').showModal()
-  largeHand(notes[index])
+  showNeck(notes[index])
 }
 $('handPrev').onclick = () => $('prev').click()
 $('handNext').onclick = () => $('next').click()
@@ -89,8 +89,9 @@ function describe() {
   const key = [index, holding, mode, running, !!stream, ready, ended].join()
   if (cacheKey === key) return
   cacheKey = key
+  sectionHUD()
   placement(n)
-  if ($('fingers').open) largeHand(n)
+  if ($('fingers').open) showNeck(n)
   $('handPrev').disabled = $('handNext').disabled = mode === 'perform'
   $('handPlay').textContent = running ? 'Pause' : 'Play'
   $('handHit').hidden = !!stream || mode === 'watch' || !running || !n
@@ -111,7 +112,7 @@ function describe() {
     $('handHit').hidden = true
   }
   $('handHint').textContent = n?.chord
-    ? 'Highest note · ' + nameOf(n.n) + ' · String ' + (6 - n.lane) + ' · Fret ' + n.fret
+    ? n.chord.map((v) => 'S' + (6 - v.lane) + ' · ' + (v.fret ? 'fret ' + v.fret : 'open')).join('  /  ')
     : n
       ? nameOf(n.n) + ' · ' + $('finger').textContent + ' · ' + $('course').textContent
       : 'End of tab'
@@ -179,12 +180,14 @@ function updateLoop(t = null) {
   frameKey = ''
 }
 function restart() {
+  if (lesson) return startPart(lesson.id)
   run(false)
   stopDrill()
   updateLoop()
   seek(mode === 'learn' ? notes[0].t - 0.28 : mode === 'perform' ? notes[0].t - 2.5 : 0)
 }
 function setMode(m) {
+  exitPart()
   run(false)
   stopDrill()
   mode = m
@@ -199,7 +202,8 @@ function setMode(m) {
   else seek(ready ? audio.currentTime : pendingTime)
 }
 function controls(active) {
-  for (const id of ['toggle', 'restart', 'track', 'coach', 'openScore']) $(id).disabled = !active
+  for (const id of ['toggle', 'restart', 'track', 'coach', 'openScore', 'sectionsBtn'])
+    $(id).disabled = !active
   for (const id of ['tempo', 'cycle', 'prev', 'next', 'scrub'])
     $(id).disabled = !active || mode === 'perform'
   for (const b of document.querySelectorAll('[data-mode]')) b.disabled = !active
@@ -240,6 +244,7 @@ async function changeAudio() {
   }
 }
 function finish() {
+  if (lesson && index >= lesson.next) return finishPart()
   if (drill) {
     if (index >= drill.next && evaluatePass()) return
     seek(drill.from, false)
@@ -301,7 +306,8 @@ $('review').onclick = () => {
 }
 function wrong(n, message) {
   streak = 0
-  if (mode === 'learn') {
+  if (lesson) lesson.errors.add(index)
+  if (mode === 'learn' && !lesson) {
     drillError()
     if (!drill && $('adaptive').checked && faults >= 2) {
       practiceAt(Math.max(0, index - 2))
@@ -318,6 +324,7 @@ function wrong(n, message) {
   stats()
 }
 function input(value, fromGuitar = false, chordError = null) {
+  if (lesson && index >= lesson.next) return
   if (drill && index >= drill.next) return
   if (!ready || !running || mode === 'watch' || !notes[index] || (!fromGuitar && stream)) return
   const note = notes[index],
@@ -407,6 +414,10 @@ function listen() {
 }
 function advance() {
   const t = audio.currentTime
+  if (lesson && index >= lesson.next) {
+    if (t >= lesson.to) finishPart()
+    return
+  }
   if (evaluatePass()) return
   if (drill && index >= drill.next) return
   if (loop && t >= loop.end) {
@@ -432,11 +443,13 @@ function advance() {
 }
 $('tempo').onchange = speed
 $('scrub').oninput = () => {
+  exitPart()
   stopDrill()
   updateLoop()
   seek(Number($('scrub').value))
 }
 $('cycle').onclick = () => {
+  exitPart()
   stopDrill()
   updateLoop(loop ? null : Math.max(0, Math.min(audio.currentTime, audio.duration - 10)))
 }
@@ -446,6 +459,7 @@ $('toggle').onclick = () => {
 }
 $('restart').onclick = restart
 function stepNote(d) {
+  exitPart()
   run(false)
   stopDrill()
   updateLoop()
@@ -547,9 +561,9 @@ function timeline(t) {
   el.width = w * 2
   el.height = h * 2
   c.scale(2, 2)
-  if (loop || drill) {
-    const a = drill?.from ?? loop.start,
-      b = drill?.to ?? loop.end
+  if (loop || drill || lesson) {
+    const a = lesson?.from ?? drill?.from ?? loop.start,
+      b = lesson?.to ?? drill?.to ?? loop.end
     c.fillStyle = '#66f5cf40'
     c.fillRect((w * a) / max, 0, Math.max(3, ((b - a) * w) / max), h)
   }
@@ -575,6 +589,7 @@ function frame(now) {
   road.draw(t, notes, index, now, running)
   requestAnimationFrame(frame)
 }
+setupSections()
 controls(false)
 fetch('tab.json')
   .then((r) => r.json())

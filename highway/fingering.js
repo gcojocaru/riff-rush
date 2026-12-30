@@ -157,3 +157,26 @@ function handGuide(el) {
     draw(now)
   }
 }
+
+// Load the interactive view only when expanded. The lightweight diagram
+// remains available while loading and on devices without WebGL.
+let neckModel, neckLoading
+function showNeck(note) {
+  if (neckModel) return neckModel.update(note)
+  largeHand(note)
+  if (neckLoading) return
+  neckLoading = import('./neck.mjs')
+    .then(({ createNeck }) => {
+      neckModel = createNeck($('neck'), $('neckLabels'), colors, openNames)
+      $('neckLegend').textContent =
+        'Numbers show frets. Zero means an open string. For wide stretches and barres, follow the markers.'
+      $('largeHand').hidden = true
+      $('neckView').hidden = $('viewTools').hidden = false
+      neckModel.update(notes[index])
+    })
+    .catch(() => {
+      $('neckView').hidden = $('viewTools').hidden = true
+      $('largeHand').hidden = false
+      neckModel = null
+    })
+}

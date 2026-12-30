@@ -29,6 +29,7 @@ function stopDrill() {
   frameKey = ''
 }
 function practiceAt(position) {
+  exitPart()
   if (!ready || !notes.length) return
   stopDrill()
   const i = Math.max(0, Math.min(notes.length - 1, position))

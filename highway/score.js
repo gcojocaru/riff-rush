@@ -108,6 +108,7 @@ $('useScore').onclick = async () => {
       busy(false, imported.title)
       return
     }
+    exitPart()
     stopDrill()
     const old = tracks.get('score')
     if (url) tracks.set('score', url)
