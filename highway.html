@@ -34,8 +34,19 @@
         id="road"
         aria-label="Six-string note highway. Fret numbers travel down the strings to the glowing line."
       ></canvas>
-      <div id="title"><strong>Wamintirile</strong><small>Alternosfera</small></div>
+      <div id="title">
+        <strong>Wamintirile</strong><small>Alternosfera</small>
+        <button id="openScore" disabled><i data-i="list-music"></i> Import tab</button>
+      </div>
       <div id="utilities">
+        <button
+          id="coach"
+          disabled
+          aria-pressed="false"
+          title="Repeat a short phrase until you play it twice without errors"
+        >
+          <i data-i="target"></i><span id="coachText">Smart practice</span>
+        </button>
         <button id="helpBtn" aria-label="How to play" title="How to play">
           <i data-i="circle-help"></i>
         </button>
@@ -47,11 +58,19 @@
         <small id="cue">Target note</small>
         <strong id="pitchName">–</strong><b id="finger">Loading…</b>
         <div id="course"></div>
-        <canvas id="placement" width="360" height="178" aria-hidden="true"></canvas>
+        <button id="handButton" aria-label="Enlarge fingering guide">
+          <canvas id="placement" width="820" height="600" aria-hidden="true"></canvas
+          ><i data-i="expand"></i>
+        </button>
       </div>
       <div id="progressPanel" class="hud">
         <small id="pointLabel">Matched</small><strong id="points">0</strong> <b id="combo">0× streak</b>
         <div id="record"></div>
+      </div>
+      <div id="drill" hidden>
+        <span id="drillTime"></span><span id="passOne"></span><span id="passTwo"></span
+        ><span id="drillStatus"></span
+        ><button id="stopDrill" aria-label="Stop drill"><i data-i="x"></i></button>
       </div>
       <div id="response" role="status"></div>
       <div id="pads"></div>
@@ -141,11 +160,83 @@
       </div>
     </dialog>
 
+    <dialog id="scorePicker">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Import a tab</h2>
+      <p>Choose a Guitar Pro or MusicXML file. Your score stays in this tab until you reload.</p>
+      <label class="pick"
+        >Score file<input
+          id="scoreFile"
+          type="file"
+          accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl"
+      /></label>
+      <output id="fileStatus" aria-live="polite">GP3–5, GPX, GP, XML or MXL · up to 10 MB</output>
+      <div id="parts" hidden>
+        <label>Instrument part<select id="part"></select></label>
+        <label
+          >Chords<select id="chordStyle">
+            <option value="all">Pick one string at a time</option>
+            <option value="top">Highest note only</option>
+          </select></label
+        >
+        <label
+          >Play along with<select id="source">
+            <option value="guide">Score preview</option>
+            <option value="band">Wamintirile recording</option>
+          </select></label
+        >
+        <div id="sync" hidden>
+          <label
+            >First note in recording (seconds)<input
+              type="number"
+              id="lead"
+              min="0"
+              max="300"
+              step=".01"
+              value="11.70"
+          /></label>
+          <label
+            >Score speed (%)<input type="number" id="rate" min="25" max="250" step="1" value="100"
+          /></label>
+        </div>
+        <p id="partInfo"></p>
+        <button class="primary" id="useScore">Practice this part</button>
+      </div>
+      <button id="builtin">Return to estimated Wamintirile tab</button>
+    </dialog>
+    <dialog id="fingers">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Fretting hand</h2>
+      <p id="handHint"></p>
+      <canvas id="largeHand" width="820" height="600"></canvas>
+      <div class="fingerControls">
+        <button id="handPrev">← Previous</button><button id="handPlay" class="primary">Play</button
+        ><button id="handNext">Next →</button>
+      </div>
+      <button id="handHit" hidden>Play string</button>
+      <p>
+        1 index · 2 middle · 3 ring · 4 little finger. Zero is open. Suggested positions follow the score
+        when fingering is provided.
+      </p>
+    </dialog>
     <dialog id="guide">
       <form method="dialog">
         <button aria-label="Close"><i data-i="x"></i></button>
       </form>
       <h2>Play the highway</h2>
+      <p>
+        Smart practice repeats up to six attacks. After an error the next pass slows down. Two clean
+        passes resume the song at your previous speed. Tap the hand to enlarge it.
+      </p>
+      <p>
+        Import a score for your own lesson. Chord tones appear together. Learn checks them individually
+        from highest pitch down. For Perform with a guitar, choose Highest note only. Technique labels
+        are cues, not separately scored.
+      </p>
       <p>
         Strings run from low E on the left to high E on the right. Each colored block shows a fret
         number. Zero means an open string. Play when it reaches the glowing line.
@@ -184,7 +275,9 @@
         /></label>
       </p>
       <p>Increase the delay if on-time notes register late. This applies only to your guitar input.</p>
-      <label><input type="checkbox" id="adaptive" /> Slow down after two wrong notes in Learn</label
+      <label
+        ><input type="checkbox" id="adaptive" /> Start smart practice after two mistakes on one note in
+        Learn</label
       ><br /><br /><label><input type="checkbox" id="motion" /> Reduce motion effects</label>
     </dialog>
     <dialog id="results">
@@ -200,7 +293,10 @@
     <script src="studio/peaks.js"></script>
     <script src="studio/pitch.js"></script>
     <script src="highway/render.js"></script>
+    <script src="highway/fingering.js"></script>
     <script src="highway/play.js"></script>
+    <script src="highway/coach.js"></script>
+    <script src="highway/score.js"></script>
     <script src="studio/input.js"></script>
   </body>
 </html>

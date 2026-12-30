@@ -1,0 +1,1 @@
+This directory contains the unmodified alphaTab 1.10.0 browser module from @coderline/alphatab, under Mozilla Public License 2.0 (see LICENSE). Its source is available at https://github.com/CoderLine/alphaTab/tree/v1.10.0 and the distributed build at https://www.npmjs.com/package/@coderline/alphatab/v/1.10.0 .

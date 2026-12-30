@@ -23,8 +23,7 @@ let notes = [],
   holding = false,
   ready = false,
   ended = false
-let errors = 0,
-  points = 0,
+let points = 0,
   streak = 0,
   longest = 0,
   hits = 0,
@@ -64,54 +63,46 @@ function stats() {
         : 'Auto play'
 }
 function reset() {
-  errors = points = streak = longest = hits = total = 0
+  points = streak = longest = hits = total = 0
   missed = []
   ended = false
   stats()
 }
-function placement(n) {
-  const el = $('placement'),
-    c = el.getContext('2d')
-  c.clearRect(0, 0, el.width, el.height)
-  if (!n) return
-  const base = Math.max(1, n.fret - 2)
-  c.font = '600 21px Space'
-  c.textAlign = 'center'
-  for (let k = 0; k < 6; k++) {
-    const y = 18 + (5 - k) * 23
-    c.fillStyle = k === n.lane ? colors[k] : '#837fa1'
-    c.fillText(openNames[k], 13, y + 7)
-    c.fillRect(30, y, 310, 1 + (5 - k) * 0.5)
-  }
-  for (let j = 0; j < 5; j++) {
-    c.fillStyle = j === 0 && base === 1 ? '#ffedd2' : '#84829d'
-    c.fillRect(76 + j * 66, 12, j === 0 ? 6 : 2, 129)
-    if (j !== 4) c.fillText(base + j, 109 + j * 66, 166)
-  }
-  c.fillStyle = colors[n.lane]
-  c.beginPath()
-  c.arc(n.fret ? 109 + (n.fret - base) * 66 : 51, 18 + (5 - n.lane) * 23, 12, 0, 7)
-  c.fill()
+const placement = handGuide($('placement')),
+  largeHand = handGuide($('largeHand'))
+let scoreKey = 'rushPerformance',
+  previewPeaks = null
+$('handButton').onclick = () => {
+  $('fingers').showModal()
+  largeHand(notes[index])
 }
+$('handPrev').onclick = () => $('prev').click()
+$('handNext').onclick = () => $('next').click()
+$('handHit').onclick = () => {
+  if (notes[index]) input(notes[index].lane)
+}
+$('handPlay').onclick = () => $('toggle').click()
 function describe() {
   const n = notes[index]
   const key = [index, holding, mode, running, !!stream, ready, ended].join()
   if (cacheKey === key) return
   cacheKey = key
   placement(n)
+  if ($('fingers').open) largeHand(n)
+  $('handPrev').disabled = $('handNext').disabled = mode === 'perform'
+  $('handPlay').textContent = running ? 'Pause' : 'Play'
+  $('handHit').hidden = !!stream || mode === 'watch' || !running || !n
+  if (n) $('handHit').textContent = 'Play string ' + (6 - n.lane)
   $('cue').textContent = holding ? 'Play now' : mode === 'watch' ? 'Follow' : 'Target note'
   $('pitchName').textContent = n ? nameOf(n.n) : '–'
   $('pitchName').style.color = n ? colors[n.lane] : '#fff'
   $('finger').textContent = n
     ? 'String ' + (6 - n.lane) + ' · ' + (n.fret ? 'Fret ' + n.fret : 'Open')
     : 'End of tab'
-  $('course').textContent = !n
-    ? ''
-    : !n.fret
-      ? 'No finger needed'
-      : n.fret <= 4
-        ? ['', 'Index finger', 'Middle finger', 'Ring finger', 'Little finger'][n.fret]
-        : 'Shift to fret ' + n.fret
+  $('course').textContent = n ? [fingers[fingering(n)], n.technique].filter(Boolean).join(' · ') : ''
+  $('handHint').textContent = n
+    ? nameOf(n.n) + ' · ' + $('finger').textContent + ' · ' + $('course').textContent
+    : 'End of tab'
   $('tip').textContent = !ready
     ? 'Loading audio…'
     : ended
@@ -150,6 +141,7 @@ function run(on) {
 }
 function seek(t, clear = true) {
   if (clear) reset()
+  if (clear) faults = 0
   ended = false
   holding = false
   prior = latched = null
@@ -170,11 +162,13 @@ function updateLoop(t = null) {
 }
 function restart() {
   run(false)
+  stopDrill()
   updateLoop()
   seek(mode === 'learn' ? notes[0].t - 0.28 : mode === 'perform' ? notes[0].t - 2.5 : 0)
 }
 function setMode(m) {
   run(false)
+  stopDrill()
   mode = m
   updateLoop()
   $('tempo').value = mode === 'learn' ? '.5' : '1'
@@ -187,7 +181,7 @@ function setMode(m) {
   else seek(ready ? audio.currentTime : pendingTime)
 }
 function controls(active) {
-  for (const id of ['toggle', 'restart', 'track']) $(id).disabled = !active
+  for (const id of ['toggle', 'restart', 'track', 'coach', 'openScore']) $(id).disabled = !active
   for (const id of ['tempo', 'cycle', 'prev', 'next', 'scrub'])
     $(id).disabled = !active || mode === 'perform'
   for (const b of document.querySelectorAll('[data-mode]')) b.disabled = !active
@@ -228,6 +222,11 @@ async function changeAudio() {
   }
 }
 function finish() {
+  if (drill) {
+    if (index >= drill.next && evaluatePass()) return
+    seek(drill.from, false)
+    return
+  }
   if (loop) {
     seek(loop.start, false)
     return
@@ -237,7 +236,7 @@ function finish() {
   if (mode === 'perform' && points > best) {
     best = points
     try {
-      localStorage.setItem('rushPerformance', String(points))
+      localStorage.setItem(scoreKey, String(points))
     } catch {}
   }
   $('summary').textContent =
@@ -259,6 +258,7 @@ function finish() {
           ? '\n' + Math.round((100 * hits) / Math.max(1, total)) + '% accuracy · Best ' + best
           : '')
   $('review').hidden = !missed.length
+  $('fingers').close()
   $('results').showModal()
 }
 $('retry').onclick = () => {
@@ -267,23 +267,29 @@ $('retry').onclick = () => {
   run(true)
 }
 $('review').onclick = () => {
-  const sorted = missed
-    .map((time) => ({ time, count: missed.filter((t) => t >= time && t < time + 9).length }))
-    .sort((a, b) => b.count - a.count)
-  const start = Math.max(0, sorted[0].time - 0.65)
+  let first = 0,
+    maxCount = 0,
+    begin = 0
+  for (let i = 0; i < missed.length; i++) {
+    while (missed[i] - missed[first] >= 8) first++
+    if (i - first + 1 > maxCount) {
+      maxCount = i - first + 1
+      begin = missed[first]
+    }
+  }
+  const position = notes.findIndex((n) => n.t >= begin)
   $('results').close()
-  setMode('learn')
-  seek(start)
-  updateLoop(start)
-  run(true)
+  practiceAt(position)
 }
 function wrong(n, message) {
   streak = 0
-  if (mode === 'learn' && $('adaptive').checked && ++errors >= 2 && $('tempo').selectedIndex > 0) {
-    $('tempo').selectedIndex--
-    speed()
-    errors = 0
-    message = 'Slowed to ' + audio.playbackRate + '× · Try ' + nameOf(n.n)
+  if (mode === 'learn') {
+    drillError()
+    if (!drill && $('adaptive').checked && faults >= 2) {
+      practiceAt(Math.max(0, index - 2))
+      say('Practice this phrase', '#66f5cf')
+      return
+    }
   }
   say(message, '#ffc2be')
   if (mode === 'perform') {
@@ -294,6 +300,7 @@ function wrong(n, message) {
   stats()
 }
 function input(value, fromGuitar = false) {
+  if (drill && index >= drill.next) return
   if (!ready || !running || mode === 'watch' || !notes[index] || (!fromGuitar && stream)) return
   const note = notes[index],
     offset = fromGuitar ? Number($('delay').value) : 0
@@ -313,7 +320,7 @@ function input(value, fromGuitar = false) {
     return
   }
   const exact = Math.abs(delta) < 65
-  errors = 0
+  faults = 0
   streak++
   longest = Math.max(streak, longest)
   points += exact ? 100 : 60
@@ -326,6 +333,12 @@ function input(value, fromGuitar = false) {
   )
   road.burst(note.lane)
   index++
+  if (mode === 'learn' && notes[index]?.t === note.t) {
+    audio.pause()
+    audio.currentTime = note.t
+    holding = true
+    return
+  }
   if (holding) {
     holding = false
     run(true)
@@ -356,6 +369,8 @@ function listen() {
 }
 function advance() {
   const t = audio.currentTime
+  if (evaluatePass()) return
+  if (drill && index >= drill.next) return
   if (loop && t >= loop.end) {
     seek(loop.start, false)
     return
@@ -380,25 +395,30 @@ function advance() {
 $('track').onchange = changeAudio
 $('tempo').onchange = speed
 $('scrub').oninput = () => {
+  stopDrill()
   updateLoop()
   seek(Number($('scrub').value))
 }
-$('cycle').onclick = () => updateLoop(loop ? null : Math.min(audio.currentTime, audio.duration - 10))
+$('cycle').onclick = () => {
+  stopDrill()
+  updateLoop(loop ? null : Math.max(0, Math.min(audio.currentTime, audio.duration - 10)))
+}
 $('toggle').onclick = () => {
   if (ended) restart()
   run(!running)
 }
 $('restart').onclick = restart
-$('prev').onclick = () => {
+function stepNote(d) {
   run(false)
+  stopDrill()
   updateLoop()
-  seek(notes[Math.max(index - 1, 0)].t)
+  const target = Math.max(0, Math.min(notes.length - 1, index + d))
+  seek(notes[target].t)
+  // When the notes share a timestamp, step to the requested chord tone.
+  index = target
 }
-$('next').onclick = () => {
-  run(false)
-  updateLoop()
-  seek(notes[Math.min(notes.length - 1, index + 1)].t)
-}
+$('prev').onclick = () => stepNote(-1)
+$('next').onclick = () => stepNote(1)
 audio.onended = finish
 $('motion').checked = matchMedia('(prefers-reduced-motion: reduce)').matches
 $('delay').oninput = () => ($('delayText').textContent = $('delay').value + ' ms')
@@ -481,7 +501,7 @@ function timeline(t) {
     h = el.clientHeight,
     max = Number($('scrub').max),
     p = t / max
-  const signature = [w, Math.round(p * w), loop?.start, Math.floor(t)].join()
+  const signature = [w, Math.round(p * w), loop?.start, drill?.from, Math.floor(t)].join()
   if (signature === frameKey) return
   $('scrub').value = t
   frameKey = signature
@@ -490,12 +510,15 @@ function timeline(t) {
   el.width = w * 2
   el.height = h * 2
   c.scale(2, 2)
-  if (loop) {
+  if (loop || drill) {
+    const a = drill?.from ?? loop.start,
+      b = drill?.to ?? loop.end
     c.fillStyle = '#66f5cf40'
-    c.fillRect((w * loop.start) / max, 0, (10 * w) / max, h)
+    c.fillRect((w * a) / max, 0, Math.max(3, ((b - a) * w) / max), h)
   }
+  const levels = previewPeaks || peaks
   for (let i = 0; i < w; i += 3) {
-    const b = 3 + (0.8 * h * peaks[Math.floor((i / w) * peaks.length)]) / 100
+    const b = 3 + (0.8 * h * levels[Math.floor((i / w) * levels.length)]) / 100
     c.fillStyle = i < w * p ? '#66f5cf' : '#837fa1'
     c.fillRect(i, (h - b) / 2, 1.8, b)
   }
@@ -527,4 +550,4 @@ fetch('tab.json')
     return changeAudio()
   })
   .catch(() => say('Tab unavailable · Reload to retry', '#fff', Infinity))
-requestAnimationFrame(frame)
+document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(frame))
