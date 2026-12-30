@@ -37,6 +37,8 @@ let feedbackUntil = 0,
   selectedTrack = '',
   frameKey = ''
 const tracks = new Map()
+let taps = null
+const targetName = (note) => (note.chord ? note.chord.map((n) => nameOf(n.n)).join(' ') : nameOf(note.n))
 try {
   best = Number(localStorage.getItem('rushPerformance')) || 0
 } catch {}
@@ -100,9 +102,19 @@ function describe() {
     ? 'String ' + (6 - n.lane) + ' · ' + (n.fret ? 'Fret ' + n.fret : 'Open')
     : 'End of tab'
   $('course').textContent = n ? [fingers[fingering(n)], n.technique].filter(Boolean).join(' · ') : ''
-  $('handHint').textContent = n
-    ? nameOf(n.n) + ' · ' + $('finger').textContent + ' · ' + $('course').textContent
-    : 'End of tab'
+  $('targetPanel').classList.toggle('chord', !!n?.chord)
+  if (n?.chord) {
+    $('cue').textContent = holding ? 'Strum now' : 'Chord'
+    $('pitchName').textContent = 'Strum'
+    $('finger').textContent = targetName(n)
+    $('course').textContent = 'Strings ' + n.chord.map((v) => 6 - v.lane).join(' · ')
+    $('handHit').hidden = true
+  }
+  $('handHint').textContent = n?.chord
+    ? 'Highest note · ' + nameOf(n.n) + ' · String ' + (6 - n.lane) + ' · Fret ' + n.fret
+    : n
+      ? nameOf(n.n) + ' · ' + $('finger').textContent + ' · ' + $('course').textContent
+      : 'End of tab'
   $('tip').textContent = !ready
     ? 'Loading audio…'
     : ended
@@ -110,7 +122,11 @@ function describe() {
       : mode === 'watch'
         ? 'Follow the fret numbers as they reach the line'
         : holding
-          ? 'Play ' + nameOf(n.n) + (stream ? ' on your guitar' : ' or tap the glowing string')
+          ? n.chord
+            ? stream
+              ? 'Strum the lit strings, then mute'
+              : 'Tap all lit strings together'
+            : 'Play ' + nameOf(n.n) + (stream ? ' on your guitar' : ' or tap the glowing string')
           : !running
             ? mode === 'learn'
               ? 'Press play · The song waits for each note'
@@ -145,6 +161,8 @@ function seek(t, clear = true) {
   ended = false
   holding = false
   prior = latched = null
+  taps = null
+  guitarTools.resetAttack()
   pendingTime = Math.max(0, Math.min(t, Number($('scrub').max)))
   if (ready) audio.currentTime = pendingTime
   index = notes.findIndex((n) => n.t >= pendingTime - 0.005)
@@ -299,7 +317,7 @@ function wrong(n, message) {
   }
   stats()
 }
-function input(value, fromGuitar = false) {
+function input(value, fromGuitar = false, chordError = null) {
   if (drill && index >= drill.next) return
   if (!ready || !running || mode === 'watch' || !notes[index] || (!fromGuitar && stream)) return
   const note = notes[index],
@@ -310,7 +328,26 @@ function input(value, fromGuitar = false) {
     else if (mode === 'perform') say('Late', '#ffcc92', 420)
     return
   }
-  if ((fromGuitar ? note.n : note.lane) !== value) {
+  if (note.chord) {
+    if (fromGuitar) {
+      if (chordError === null) return
+      if (chordError) {
+        wrong(note, chordError)
+        return
+      }
+    } else {
+      const now = performance.now()
+      if (taps?.note !== note || now - taps.start > 230) taps = { note, start: now, lanes: new Set() }
+      if (!note.chord.some((n) => n.lane === value)) {
+        taps = null
+        wrong(note, 'Try strings ' + note.chord.map((n) => 6 - n.lane).join(' · '))
+        return
+      }
+      taps.lanes.add(value)
+      if (!note.chord.every((n) => taps.lanes.has(n.lane))) return
+      taps = null
+    }
+  } else if ((fromGuitar ? note.n : note.lane) !== value) {
     wrong(
       note,
       fromGuitar
@@ -331,7 +368,7 @@ function input(value, fromGuitar = false) {
     exact || mode === 'learn' ? '#66f5cf' : '#ffda94',
     460,
   )
-  road.burst(note.lane)
+  for (const n of note.chord || [note]) road.burst(n.lane)
   index++
   if (mode === 'learn' && notes[index]?.t === note.t) {
     audio.pause()
@@ -347,7 +384,8 @@ function input(value, fromGuitar = false) {
 }
 function listen() {
   analyser.getFloatTimeDomainData(buffer)
-  const p = pitch(buffer, ac.sampleRate)
+  if (guitarTools.process()) return
+  const p = pitch(buffer, ac.sampleRate, guitarTools.gate)
   if (p === null || !Number.isFinite(p)) {
     prior = latched = null
     $('tuner').textContent = 'Pick a string'
@@ -379,7 +417,7 @@ function advance() {
     const n = notes[index]
     if (mode === 'perform') {
       if (t < n.t + 0.165 + (stream ? Number($('delay').value) / 1000 : 0)) break
-      wrong(n, 'Miss · ' + nameOf(n.n))
+      wrong(n, 'Miss · ' + targetName(n))
     } else if (t >= n.t) {
       if (mode === 'learn') {
         holding = true
@@ -387,12 +425,11 @@ function advance() {
         audio.currentTime = n.t
         break
       }
-      road.burst(n.lane)
+      for (const member of n.chord || [n]) road.burst(member.lane)
       index++
     } else break
   }
 }
-$('track').onchange = changeAudio
 $('tempo').onchange = speed
 $('scrub').oninput = () => {
   stopDrill()

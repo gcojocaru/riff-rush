@@ -123,6 +123,7 @@ function createRoad(canvas, art, pads) {
     label(note.fret, px, py + 1, Math.max(7, 1.28 * r), '#100f23')
   }
   function draw(t, notes, index, now, playing) {
+    const active = (k) => notes[index]?.lane === k || notes[index]?.chord?.some((n) => n.lane === k)
     const signature = [t, index, reduced(), document.fonts.status].join()
     if (!particles.length && now > Math.max(...sparks) && signature === painted) return
     painted = signature
@@ -171,7 +172,7 @@ function createRoad(canvas, art, pads) {
         color = colors[k],
         a = Math.max(0, (sparks[k] - now) / 280)
       const thick = 0.014 + (5 - k) * 0.005
-      const hot = notes[index]?.lane === k
+      const hot = active(k)
       if (hot || a > 0) {
         c.globalAlpha = a || 0.42
         line(x(k, far), top, x(k, near), bottom, color, 5, 16)
@@ -189,7 +190,7 @@ function createRoad(canvas, art, pads) {
     for (let k = 0; k < 6; k++) {
       const px = x(k, 1),
         color = colors[k],
-        hot = notes[index]?.lane === k
+        hot = active(k)
       glow(px, hit, radius * 1.9, color + (hot ? 'a0' : '56'))
       disc(px, hit + 5, radius * 1.06, '#090b1b', 0.8)
       disc(px, hit, radius * 1.06, color, 0.8)
@@ -208,7 +209,9 @@ function createRoad(canvas, art, pads) {
         z = 1 + Math.max(0, delta) * 0.87
       if (z > far) continue
       c.globalAlpha = Math.min(1, (far - z) * 1.6)
-      gem(notes[i], z, i === index)
+      if (notes[i].chord) {
+        for (const member of notes[i].chord) gem(member, z, i === index)
+      } else gem(notes[i], z, i === index)
     }
     c.globalAlpha = 1
     particles = particles.filter((p) => now - p.start < 490)

@@ -1,4 +1,5 @@
 function disconnect() {
+  window.guitarTools?.detach()
   stream?.getTracks().forEach((t) => t.stop())
   stream = null
   ac?.close()
@@ -40,6 +41,7 @@ async function connect(id) {
     $('inputs').querySelector('span').textContent = 'Guitar connected'
     $('help').textContent =
       'Pick one note at a time. Mute between repeated notes. Green means you matched the pitch. Audio stays on this device.'
+    window.guitarTools?.attach(track)
   } catch {
     disconnect()
     $('help').textContent = 'Check your input device and microphone permission, then reconnect.'

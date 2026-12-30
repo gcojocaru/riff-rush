@@ -133,6 +133,7 @@
               <option value="wamintirile.mp3">Full band</option>
               <option value="guitar.mp3">Guitar only</option>
               <option value="highway/backing.mp3">No guitar</option>
+              <option value="mixer">Mixer…</option>
             </select></label
           >
           <button id="sound" aria-label="Mute"><i data-i="volume-2"></i></button>
@@ -140,23 +141,56 @@
       </div>
     </div>
     <audio preload="auto"></audio>
+    <dialog id="mixer" aria-labelledby="mixTitle">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <div class="kicker">Wamintirile · Alternosfera</div>
+      <h2 id="mixTitle">Band mixer</h2>
+      <p>Preview a loop at full speed. Adjust each part, then apply the mix to your lesson.</p>
+      <div id="faders"></div>
+      <div class="mixActions">
+        <button id="previewMix"><i data-i="play"></i> Preview</button>
+        <button id="resetMix">Reset</button>
+        <button class="primary" id="applyMix">Apply mix</button>
+      </div>
+      <output id="mixStatus" role="status"></output>
+    </dialog>
     <dialog id="setup">
       <form method="dialog">
         <button aria-label="Close"><i data-i="x"></i></button>
       </form>
       <h2>Guitar input</h2>
       <p id="help">
-        Allow microphone access, then choose your guitar input. Wear headphones and pick one clean note
-        at a time. Audio stays on this device.
+        Choose your guitar input and wear headphones. Connect to tune, calibrate, or check a chord. Audio
+        stays on this device.
       </p>
       <div class="inputrow">
         <button id="connect" class="primary">Connect guitar</button
         ><select hidden id="device" aria-label="Audio input"></select>
       </div>
-      <div class="meter">
+      <div class="meter" id="tuningMeter">
         <output id="tuner">Tuner off</output>
         <div class="scale"><span id="needle"></span></div>
         Flat <span style="float: right">Sharp</span>
+      </div>
+      <div id="soundcheck" hidden>
+        <div class="checkLine"><b>Input calibration</b><button id="calibrate">Calibrate</button></div>
+        <progress id="signal" max="1" value="0" aria-label="Guitar signal"></progress>
+        <output id="calStatus" role="status"></output>
+        <div class="checkLine">
+          <label for="shape">Chord check</label>
+          <select id="shape">
+            <option value="">Off</option>
+          </select>
+        </div>
+        <div id="checkResult" hidden>
+          <div id="stringsCheck"></div>
+          <output id="harmony"></output>
+          <small
+            >Standard tuning · X means mute. Checks pitches by ear. Overtones can affect results.</small
+          >
+        </div>
       </div>
     </dialog>
 
@@ -178,6 +212,7 @@
         <label
           >Chords<select id="chordStyle">
             <option value="all">Pick one string at a time</option>
+            <option value="strum">Strum together</option>
             <option value="top">Highest note only</option>
           </select></label
         >
@@ -233,9 +268,9 @@
         passes resume the song at your previous speed. Tap the hand to enlarge it.
       </p>
       <p>
-        Import a score for your own lesson. Chord tones appear together. Learn checks them individually
-        from highest pitch down. For Perform with a guitar, choose Highest note only. Technique labels
-        are cues, not separately scored.
+        Import a score for your own lesson. Choose Strum together for whole chords. Hit all the lit
+        strings together, then mute before the next attack. The guitar check estimates pitches and cannot
+        distinguish identical notes played on different strings. The hand shows the highest note.
       </p>
       <p>
         Strings run from low E on the left to high E on the right. Each colored block shows a fret
@@ -252,9 +287,9 @@
         Arrow keys step through notes.
       </p>
       <p>
-        Choose Guitar only to hear the isolated part, or No guitar to play over the backing. The 497
-        single notes are estimated from the recording. Suggested fingerings and isolated audio may be
-        imperfect.
+        Choose Guitar only for the isolated part, No guitar for backing, or Mixer to balance the band.
+        The 497 single notes are estimated from the recording. Suggested fingerings and isolated audio
+        may be imperfect.
       </p>
       <a href="learn.html">Open Practice Studio ↗</a>
     </dialog>
@@ -297,6 +332,8 @@
     <script src="highway/play.js"></script>
     <script src="highway/coach.js"></script>
     <script src="highway/score.js"></script>
+    <script src="highway/mixer.js"></script>
+    <script src="highway/guitar.js"></script>
     <script src="studio/input.js"></script>
   </body>
 </html>

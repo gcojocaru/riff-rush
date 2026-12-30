@@ -894,3 +894,180 @@ nav {
     width: 8px;
   }
 }
+
+#mixer,
+#setup {
+  width: min(480px, 95%);
+  background: linear-gradient(150deg, #20223b, #10111f 64%);
+  max-height: 93dvh;
+  scrollbar-width: thin;
+}
+#mixer h2,
+#setup h2 {
+  font: 700 26px Space;
+  margin: 4px 0;
+}
+.kicker {
+  font-size: 11px;
+  color: var(--mint);
+  text-transform: uppercase;
+  letter-spacing: 1.7px;
+}
+.fader,
+.checkLine,
+.mixActions,
+#stringsCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkLine,
+.mixActions {
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.fader {
+  padding: 13px 0;
+  border-bottom: 1px solid #ffffff11;
+}
+.fader label {
+  width: 52px;
+  font-weight: 800;
+  color: var(--stem);
+}
+.fader input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--stem);
+  cursor: pointer;
+}
+.fader output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 44px;
+  color: var(--text);
+}
+.fader button,
+#previewMix,
+#calibrate,
+#shape {
+  border-radius: 9px;
+  background: #25283f;
+  padding: 0 11px;
+  border: 1px solid #ffffff18;
+}
+.fader button {
+  font-size: 12px;
+  min-height: 32px;
+}
+.fader [aria-pressed='true'],
+#calibrate.active {
+  background: var(--mint);
+  color: #121427;
+}
+#applyMix {
+  padding: 0 16px;
+  min-height: 41px;
+}
+#mixStatus,
+#calStatus,
+#harmony {
+  display: block;
+  color: #d2cfe5;
+  line-height: 1.55;
+  font-size: 13px;
+  margin-top: 10px;
+}
+#device {
+  max-width: 100%;
+  flex: 1;
+  min-width: min(165px, 100%);
+}
+#shape {
+  height: 36px;
+  min-width: 133px;
+}
+#signal {
+  display: block;
+  width: 100%;
+  accent-color: var(--mint);
+  height: 9px;
+  margin-top: 11px;
+}
+#checkResult {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #080916;
+}
+#stringsCheck {
+  gap: 5px;
+}
+#stringsCheck span {
+  flex: 1;
+  color: #a7a6c3;
+  background: #1e2136;
+  border-radius: 8px;
+  text-align: center;
+  padding: 7px 1px;
+  font-size: 12px;
+}
+#stringsCheck b {
+  display: block;
+  font: 700 20px Space;
+  color: white;
+}
+#stringsCheck .matched {
+  background: #11453e;
+  color: var(--mint);
+}
+#stringsCheck .muted {
+  opacity: 0.5;
+}
+#checkResult small {
+  display: block;
+  color: #aaaac7;
+  margin-top: 9px;
+}
+#response {
+  max-width: 94%;
+  white-space: normal;
+  width: max-content;
+}
+#targetPanel.chord #pitchName {
+  font-size: clamp(18px, 2.65vw, 40px);
+  letter-spacing: -0.035em;
+}
+@media (max-width: 480px) {
+  #setup,
+  #mixer {
+    padding: 18px;
+  }
+  .mixActions,
+  .fader {
+    gap: 5px;
+  }
+  .fader button,
+  #previewMix,
+  #applyMix {
+    padding: 0 8px;
+  }
+  .fader output {
+    font-size: 12px;
+    width: 36px;
+  }
+}
+@media (max-height: 680px) {
+  .fader {
+    padding: 8px 0;
+  }
+  #mixer p,
+  #setup p {
+    font-size: 13px;
+    margin: 9px 0;
+    line-height: 1.45;
+  }
+  .checkLine {
+    margin-top: 10px;
+  }
+}

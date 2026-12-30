@@ -121,6 +121,16 @@ $('useScore').onclick = async () => {
     pendingTime = Math.max(0, rows[0].t - 0.28)
     ready = false
     notes = rows
+    if ($('chordStyle').value === 'strum') {
+      notes = []
+      for (let i = 0; i < rows.length; ) {
+        const first = rows[i]
+        let end = i + 1
+        while (end < rows.length && rows[end].t === first.t) end++
+        notes.push(end === i + 1 ? first : { ...first, chord: rows.slice(i, end) })
+        i = end
+      }
+    }
     index = 0
     cacheKey = frameKey = ''
     holding = false

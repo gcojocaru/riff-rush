@@ -1,7 +1,7 @@
-function pitch(samples, rate) {
+function pitch(samples, rate, threshold = Math.sqrt(0.000012)) {
   let power = 0
   for (const v of samples) power += v * v
-  if (power / samples.length < 0.000012) return null
+  if (power / samples.length < threshold * threshold) return null
   const limit = Math.min(samples.length >> 1, Math.ceil(rate / 70)),
     d = new Float32Array(limit + 1)
   let sum = 0
