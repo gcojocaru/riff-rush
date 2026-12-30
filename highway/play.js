@@ -259,7 +259,7 @@ function finish() {
   if (mode === 'perform' && points > best) {
     best = points
     try {
-      localStorage.setItem(scoreKey, String(points))
+      if (!currentSong.temporary) localStorage.setItem(scoreKey, String(points))
     } catch {}
   }
   $('summary').textContent =

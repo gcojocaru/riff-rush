@@ -21,20 +21,40 @@ let lesson = null,
   persisted = true,
   subtitle,
   lastPart
+function baseParts(chart) {
+  const notes = chart
+  const boundaries = []
+  for (let i = 0; i < notes.length; i++) {
+    const time = notes[i].t,
+      elapsed = time - boundaries.at(-1)?.[0]
+    if (!i || elapsed >= 24 || (elapsed >= 14 && time - notes[i - 1].t >= 1.4))
+      boundaries.push([time, 'Part ' + (boundaries.length + 1)])
+  }
+  return boundaries
+}
+function historyKey(id) {
+  if (id !== 'builtin') return 'rush:sections:2:' + id
+  const chart = builtinSong.notes || notes
+  let fingerprint = 0
+  for (const n of chart)
+    fingerprint = (Math.imul(31, fingerprint) + Math.round(n.t * 1000) * 128 + n.n * 6 + n.lane) >>> 0
+  return 'rush:sections:1:' + fingerprint + ':' + chart.length
+}
+function sectionHistory(id, baseCount) {
+  if (id === currentSong.id && chartRef === notes) return { saved: records, count: parts.length }
+  let saved = [],
+    ranges = []
+  try {
+    saved = JSON.parse(localStorage.getItem(historyKey(id))) || []
+    ranges = JSON.parse(localStorage.getItem('rush:ranges:' + id)) || []
+  } catch {}
+  const count = id === 'builtin' ? songParts.length : baseCount
+  return { saved, count: (count || 0) + ranges.length }
+}
 function readParts() {
   if (chartRef === notes) return
   chartRef = notes
-  const builtIn = scoreKey === 'rushPerformance'
-  const boundaries = builtIn ? songParts : []
-  if (!builtIn) {
-    // Divide local imports at pauses where possible, otherwise at 24 seconds.
-    for (let i = 0; i < notes.length; i++) {
-      const time = notes[i].t,
-        elapsed = time - boundaries.at(-1)?.[0]
-      if (!i || elapsed >= 24 || (elapsed >= 14 && time - notes[i - 1].t >= 1.4))
-        boundaries.push([time, 'Part ' + (boundaries.length + 1)])
-    }
-  }
+  const boundaries = currentSong === builtinSong ? songParts : baseParts(notes)
   parts = []
   let next = 0
   for (const [i, [, name]] of boundaries.entries()) {
@@ -50,20 +70,54 @@ function readParts() {
     )
     parts.push({ first, next, name, from, to })
   }
-  // Identify local arrangements without storing a score, filename or audio.
-  let fingerprint = 0
-  for (const n of notes)
-    for (const m of n.chord || [n]) {
-      fingerprint = (Math.imul(31, fingerprint) + Math.round(m.t * 1000) * 128 + m.n * 6 + m.lane) >>> 0
-    }
-  progressKey = 'rush:sections:1:' + fingerprint + ':' + notes.length
+  progressKey = historyKey(currentSong.id)
   records = []
+  persisted = !currentSong.temporary
+  if (!persisted) return
   try {
     const saved = JSON.parse(localStorage.getItem(progressKey))
     if (Array.isArray(saved)) records = saved
+    const ranges = JSON.parse(localStorage.getItem('rush:ranges:' + currentSong.id))
+    if (Array.isArray(ranges)) parts.push(...ranges)
   } catch {
     persisted = false
   }
+}
+function saveRanges() {
+  if (currentSong.temporary) return
+  try {
+    localStorage.setItem('rush:ranges:' + currentSong.id, JSON.stringify(parts.filter((p) => p.custom)))
+    localStorage.setItem(progressKey, JSON.stringify(records))
+    persisted = true
+  } catch {
+    persisted = false
+  }
+}
+function createRange(event) {
+  event.preventDefault()
+  const name = $('rangeName').value.trim(),
+    from = $('rangeStart').valueAsNumber,
+    to = $('rangeEnd').valueAsNumber
+  const first = notes.findIndex((n) => n.t >= from)
+  if (
+    !name ||
+    from < 0 ||
+    from >= to ||
+    to > audio.duration + 0.001 ||
+    first < 0 ||
+    notes[first].t >= to
+  ) {
+    $('rangeError').textContent =
+      'Give the section a name and include at least one target within this song.'
+    return
+  }
+  let next = first + 1
+  while (next < notes.length && notes[next].t < to) next++
+  parts.push({ name, from, to: Math.min(to, audio.duration), first, next, custom: true })
+  saveRanges()
+  $('customPart').open = false
+  openParts()
+  $('sectionList').lastElementChild.scrollIntoView({ block: 'nearest' })
 }
 function sectionHUD() {
   if (!lesson) return
@@ -123,12 +177,7 @@ function finishPart() {
     streak: Math.max(old.streak || 0, longest),
     last: accuracy,
   }
-  try {
-    localStorage.setItem(progressKey, JSON.stringify(records))
-    persisted = true
-  } catch {
-    persisted = false
-  }
+  saveRanges()
   const last = $('tempo').options.length - 1
   const promote = !errors.size && clean === 1
   if ($('repeatPart').checked && !(promote && $('tempo').selectedIndex === last)) {
@@ -165,7 +214,7 @@ function finishPart() {
     count +
     ' right on the first try. ' +
     (trouble.length ? 'Revisit ' + trouble.join(', ') + '.' : 'Clean pass!') +
-    (persisted ? '' : ' Progress is only available until reload.')
+    (persisted ? '' : ' Progress is only available during this lesson.')
   $('partNext').hidden = id === parts.length - 1
   $('partResult').showModal()
 }
@@ -179,6 +228,11 @@ function openParts() {
     [records.reduce((a, r) => a + (r?.attempts || 0), 0), 'Passes'],
     [records.reduce((a, r) => Math.max(a, r?.streak || 0), 0), 'Best streak'],
   ])
+  $('customPart').open = false
+  $('rangeName').value = ''
+  $('rangeError').textContent = ''
+  $('rangeStart').value = Math.floor(audio.currentTime * 1000) / 1000
+  $('rangeEnd').value = Math.round(Math.min(audio.duration, audio.currentTime + 10) * 1000) / 1000
   $('sectionList').replaceChildren()
   parts.forEach((part, id) => {
     const record = records[id],
@@ -196,7 +250,12 @@ function openParts() {
     title.textContent = part.name
     const sub = document.createElement('small')
     sub.textContent =
-      clock(notes[part.first].t) + ' – ' + clock(part.to) + ' · ' + (part.next - part.first) + ' targets'
+      clock(part.custom ? part.from : notes[part.first].t) +
+      ' – ' +
+      clock(part.to) +
+      ' · ' +
+      (part.next - part.first) +
+      ' targets'
     title.append(sub)
     grade.textContent = record ? record.best + '%' : '—'
     if (record) {
@@ -205,18 +264,38 @@ function openParts() {
       grade.append(detail)
     }
     row.onclick = () => startPart(id)
-    $('sectionList').append(row)
+    if (!part.custom) $('sectionList').append(row)
+    else {
+      const wrapper = document.createElement('div'),
+        remove = document.createElement('button')
+      wrapper.className = 'customRow'
+      remove.className = 'removeRange'
+      remove.innerHTML = icon('x')
+      remove.setAttribute('aria-label', 'Delete section ' + part.name)
+      remove.onclick = () => {
+        if (!confirm('Delete “' + part.name + '” and its practice history?')) return
+        if (lesson?.id === id) exitPart()
+        else if (lesson?.id > id) lesson.id--
+        parts.splice(id, 1)
+        records.splice(id, 1)
+        saveRanges()
+        openParts()
+      }
+      wrapper.append(row, remove)
+      $('sectionList').append(wrapper)
+    }
   })
   $('leavePart').hidden = !lesson
   $('historyHint').textContent =
     'Master a section with 90% correct on the first try. Repeat raises speed after two clean passes. ' +
     (persisted
       ? 'Bests from guitar and key practice are saved in this browser.'
-      : 'Storage unavailable. Progress lasts until reload.')
-  $('sections').showModal()
+      : 'Progress is only available during this lesson.')
+  if (!$('sections').open) $('sections').showModal()
   $('sectionList').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
 }
 function setupSections() {
+  $('rangeForm').onsubmit = createRange
   $('partSpeed').innerHTML = $('tempo').innerHTML
   $('sectionsBtn').onclick = openParts
   $('partAgain').onclick = () => startPart(lastPart)

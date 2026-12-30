@@ -40,8 +40,8 @@
           <button id="sectionsBtn" disabled title="Sections and progress">
             <i data-i="audio-waveform"></i><span>Sections</span>
           </button>
-          <button id="openScore" disabled aria-label="Import tab" title="Import tab">
-            <i data-i="list-music"></i><span>Import tab</span>
+          <button id="openScore" disabled aria-label="Song library" title="Song library and imports">
+            <i data-i="list-music"></i><span>Library</span>
           </button>
         </div>
       </div>
@@ -205,48 +205,89 @@
       <form method="dialog">
         <button aria-label="Close"><i data-i="x"></i></button>
       </form>
-      <h2>Import a tab</h2>
-      <p>Choose a Guitar Pro or MusicXML file. Your score stays in this tab until you reload.</p>
-      <label class="pick"
-        >Score file<input
-          id="scoreFile"
-          type="file"
-          accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl"
-      /></label>
-      <output id="fileStatus" aria-live="polite">GP3–5, GPX, GP, XML or MXL · up to 10 MB</output>
-      <div id="parts" hidden>
-        <label>Instrument part<select id="part"></select></label>
-        <label
-          >Chords<select id="chordStyle">
-            <option value="all">Pick one string at a time</option>
-            <option value="strum">Strum together</option>
-            <option value="top">Highest note only</option>
-          </select></label
-        >
-        <label
-          >Play along with<select id="source">
-            <option value="guide">Score preview</option>
-            <option value="band">Wamintirile recording</option>
-          </select></label
-        >
-        <div id="sync" hidden>
+      <div class="kicker">Guitar Highway</div>
+      <h2>Song library</h2>
+      <div id="libraryCaption"><span>Lessons</span><span>Mastered</span></div>
+      <div id="shelf"></div>
+      <output id="libraryMsg" role="status"></output>
+      <button id="addSong" aria-expanded="false">+ Add a song</button>
+      <div id="importPanel" hidden>
+        <p>Choose a recording, a tab, or both. Files stay in this browser.</p>
+        <div class="filePair">
+          <label>Recording · MP3<input id="recording" type="file" accept=".mp3,audio/mpeg" /></label>
           <label
-            >First note in recording (seconds)<input
-              type="number"
-              id="lead"
-              min="0"
-              max="300"
-              step=".01"
-              value="11.70"
-          /></label>
-          <label
-            >Score speed (%)<input type="number" id="rate" min="25" max="250" step="1" value="100"
+            >Tab · Guitar Pro or XML<input
+              id="scoreFile"
+              type="file"
+              accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl"
           /></label>
         </div>
-        <p id="partInfo"></p>
-        <button class="primary" id="useScore">Practice this part</button>
+        <output id="fileStatus" aria-live="polite"
+          >MP3 up to 20 min · GP3–5, GPX, GP, XML or MXL up to 10 MB</output
+        >
+        <audio
+          hidden
+          controls
+          preload="metadata"
+          id="audition"
+          aria-label="Preview my recording"
+        ></audio>
+        <div id="songSetup" hidden>
+          <label>Lesson title<input id="songName" maxlength="90" /></label>
+          <div id="parts" hidden>
+            <label>Instrument part<select id="part"></select></label>
+            <label
+              >Chords<select id="chordStyle">
+                <option value="all">Pick one string at a time</option>
+                <option value="strum">Strum together</option>
+                <option value="top">Highest note only</option>
+              </select></label
+            >
+            <label
+              >Play along with<select id="source">
+                <option value="guide">Score preview</option>
+                <option id="fileSource" hidden value="file">My recording</option>
+                <option value="band">Wamintirile recording</option>
+              </select></label
+            >
+            <div id="sync" hidden>
+              <button id="align" hidden>Set first note to preview position</button>
+              <label
+                >First note in recording (seconds)<input
+                  type="number"
+                  id="lead"
+                  min="0"
+                  max="300"
+                  step=".01"
+                  value="11.70"
+              /></label>
+              <label
+                >Score speed (%)<input type="number" id="rate" min="25" max="250" step="1" value="100"
+              /></label>
+            </div>
+            <p id="partInfo"></p>
+          </div>
+          <p id="estimateHint">
+            Without a tab, the app estimates single notes from the MP3. Vocals and other instruments can
+            affect pitch detection. Add a matching tab for exact targets.
+          </p>
+          <label id="keepLabel"
+            ><input type="checkbox" id="keepSong" checked /> Save this lesson in this browser</label
+          >
+          <button class="primary" id="useScore">Start practicing</button>
+        </div>
+        <button id="clearImport">Clear files</button>
       </div>
-      <button id="builtin">Return to estimated Wamintirile tab</button>
+    </dialog>
+    <dialog id="removeSong">
+      <form method="dialog">
+        <button aria-label="Close"><i data-i="x"></i></button>
+      </form>
+      <h2>Remove from library?</h2>
+      <p id="removeHint"></p>
+      <div class="fingerControls">
+        <button id="keepEntry">Cancel</button><button id="deleteEntry">Remove</button>
+      </div>
     </dialog>
     <dialog id="sections" aria-labelledby="sectionsTitle">
       <form method="dialog">
@@ -262,6 +303,24 @@
         ></label>
         <label><input type="checkbox" id="repeatPart" /> Repeat &amp; speed up</label>
       </div>
+      <details id="customPart">
+        <summary>+ Create a practice section</summary>
+        <form id="rangeForm">
+          <label
+            >Section name<input id="rangeName" maxlength="40" required placeholder="Tricky change"
+          /></label>
+          <div class="filePair">
+            <label
+              >Start in seconds<input id="rangeStart" type="number" min="0" step=".001" required
+            /></label>
+            <label
+              >End in seconds<input id="rangeEnd" type="number" min="0" step=".001" required
+            /></label>
+          </div>
+          <output id="rangeError" role="status"></output>
+          <button class="primary">Save section</button>
+        </form>
+      </details>
       <div id="sectionList"></div>
       <button id="leavePart" hidden>Exit section practice</button>
       <p id="historyHint"></p>
@@ -328,10 +387,11 @@
         passes resume the song at your previous speed.
       </p>
       <p>
-        Import a score for your own lesson. Choose Strum together for whole chords. Hit all the lit
-        strings together, then mute before the next attack. The guitar check estimates pitches and cannot
-        distinguish identical notes played on different strings. The 3D neck marks every chord pitch and
-        suggests a grip for simple shapes.
+        Open Library to add an MP3, a tab, or both. Saved songs and progress live on this device.
+        Clearing site data removes them. Use Sections to save a custom passage. Choose Strum together for
+        whole chords. Hit all the lit strings together, then mute before the next attack. The guitar
+        check estimates pitches and cannot distinguish identical notes played on different strings. The
+        3D neck marks every chord pitch and suggests a grip for simple shapes.
       </p>
       <p>
         Strings run from low E on the left to high E on the right. Each colored block shows a fret
@@ -348,9 +408,9 @@
         Arrow keys step through notes.
       </p>
       <p>
-        Choose Guitar only for the isolated part, No guitar for backing, or Mixer to balance the band.
-        The 497 single notes are estimated from the recording. Suggested fingerings and isolated audio
-        may be imperfect.
+        For Wamintirile, choose Guitar only for the isolated part, No guitar for backing, or Mixer to
+        balance the band. The 497 single notes are estimated from the recording. Suggested fingerings and
+        isolated audio may be imperfect.
       </p>
       <a href="learn.html">Open Practice Studio ↗</a>
     </dialog>
@@ -393,6 +453,7 @@
     <script src="highway/sections.js"></script>
     <script src="highway/play.js"></script>
     <script src="highway/coach.js"></script>
+    <script src="highway/library.js"></script>
     <script src="highway/score.js"></script>
     <script src="highway/mixer.js"></script>
     <script src="highway/guitar.js"></script>

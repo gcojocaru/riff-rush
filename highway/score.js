@@ -18,27 +18,57 @@ function processScore(data, transfer = []) {
     worker.postMessage(data, transfer)
   })
 }
+let recording = null,
+  importBusy = false
 function busy(on, text) {
+  importBusy = on
   $('fileStatus').textContent = text
-  for (const id of ['scoreFile', 'part', 'source', 'chordStyle', 'useScore', 'lead', 'rate', 'builtin'])
-    $(id).disabled = on
+  for (const input of document.querySelectorAll(
+    '#importPanel input,#importPanel select,#importPanel button,#addSong',
+  ))
+    input.disabled = on
 }
-$('openScore').onclick = () => {
-  run(false)
-  $('scorePicker').showModal()
+function clearPreview() {
+  const player = $('audition')
+  player.pause()
+  if (player.src) URL.revokeObjectURL(player.src)
+  player.removeAttribute('src')
+  player.load()
+  player.hidden = true
+}
+$('scorePicker').addEventListener('close', () => $('audition').pause())
+$('align').onclick = () => {
+  $('audition').pause()
+  $('lead').value = $('audition').currentTime.toFixed(2)
+}
+function resetFiles() {
+  clearPreview()
+  recording = imported = null
+  for (const id of ['recording', 'scoreFile', 'songName']) $(id).value = ''
+  $('parts').hidden = $('songSetup').hidden = $('fileSource').hidden = true
+  $('source').value = 'guide'
+  $('chordStyle').value = 'all'
+  $('rate').value = '100'
+  $('fileStatus').textContent = 'MP3 up to 20 min · GP3–5, GPX, GP, XML or MXL up to 10 MB'
+}
+$('clearImport').onclick = resetFiles
+function setupImport() {
+  showImport(true)
+  $('songSetup').hidden = !imported && !recording
+  $('parts').hidden = !imported
+  $('estimateHint').hidden = !!imported
+  $('fileSource').hidden = !recording
+  $('source').value = recording ? 'file' : 'guide'
+  $('songName').value = (imported?.title || recording?.title || '').slice(0, 90)
+  if (imported) updatePart()
 }
 $('scoreFile').onchange = async (e) => {
   const file = e.target.files[0]
   if (!file) return
-  e.target.value = ''
   imported = null
-  $('parts').hidden = true
-  if (file.size > 10 * 1024 * 1024) {
-    busy(false, 'Choose a file under 10 MB.')
-    return
-  }
   busy(true, 'Reading your score…')
   try {
+    if (file.size > 10 * 1024 * 1024) throw Error('Choose a score under 10 MB.')
     const bytes = await file.arrayBuffer()
     imported = await processScore({ bytes }, [bytes])
     imported.title ||= file.name.replace(/\.[^.]+$/, '')
@@ -51,118 +81,177 @@ $('scoreFile').onchange = async (e) => {
       0,
       imported.parts.findIndex((p) => /guitar|chitar|gitar/i.test(p.name)),
     )
-    $('parts').hidden = false
-    $('source').value = 'guide'
-    updatePart()
     busy(false, imported.title)
-  } catch (e) {
-    busy(false, e.message)
+  } catch (error) {
+    e.target.value = ''
+    busy(false, error.message)
   }
+  setupImport()
+}
+function analyze(samples, rate) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('highway/analyze.js')
+    worker.onmessage = (e) => {
+      worker.terminate()
+      resolve(e.data)
+    }
+    worker.onerror = () => {
+      worker.terminate()
+      reject(Error('Cannot analyze this recording.'))
+    }
+    worker.postMessage({ samples, rate }, [samples.buffer])
+  })
+}
+$('recording').onchange = async (e) => {
+  const file = e.target.files[0]
+  if (!file) return
+  recording = null
+  clearPreview()
+  busy(true, 'Decoding the MP3 in this browser…')
+  try {
+    if (!/\.mp3$/i.test(file.name) || file.size > 64 * 1024 * 1024)
+      throw Error('Choose an MP3 under 64 MB.')
+    const bytes = await file.arrayBuffer()
+    const blob = new Blob([bytes], { type: 'audio/mpeg' })
+    const decoder = new OfflineAudioContext(1, 1, 11025)
+    const decoded = await decoder.decodeAudioData(bytes)
+    if (decoded.duration > 1200 || decoded.duration < 0.5)
+      throw Error('Choose a recording between 0.5 seconds and 20 minutes.')
+    const samples = decoded.getChannelData(0).slice()
+    if (decoded.numberOfChannels > 1) {
+      const right = decoded.getChannelData(1)
+      for (let i = 0; i < samples.length; i++) samples[i] = (samples[i] + right[i]) * 0.5
+    }
+    busy(true, 'Finding attacks and pitches…')
+    const { targets, wave } = await analyze(samples, decoded.sampleRate)
+    recording = {
+      duration: decoded.duration,
+      title: file.name.replace(/\.mp3$/i, ''),
+      blob,
+      targets,
+      wave,
+    }
+    $('audition').src = URL.createObjectURL(blob)
+    $('audition').hidden = false
+    busy(false, clock(decoded.duration) + ' · ' + targets.length + ' estimated targets')
+  } catch (error) {
+    e.target.value = ''
+    busy(
+      false,
+      error.name === 'EncodingError' ? 'Could not decode this MP3. Try another file.' : error.message,
+    )
+  }
+  setupImport()
 }
 function updatePart() {
-  const part = imported.parts[$('part').selectedIndex]
+  const part = imported.parts[$('part').selectedIndex],
+    local = $('source').value === 'file'
   $('sync').hidden = $('source').value === 'guide'
+  $('align').hidden = !local
+  $('lead').max = local ? recording.duration : 300
+  $('lead').value = local ? (recording.targets[0]?.[0] || 0).toFixed(2) : '11.70'
   $('partInfo').textContent =
     part.tuning.map(nameOf).join('  ') +
     (part.capo ? ' · Capo ' + part.capo : '') +
     ($('sync').hidden
-      ? ' · Synthesized pitch guide. Bends and slides are labeled, not performed.'
-      : ' · Adjust timing to match your recording. Other arrangements may drift.')
+      ? ' · Synthesized pitch guide.'
+      : ' · Adjust the first note and speed to match your recording. Later targets outside the audio are skipped.')
 }
 $('part').onchange = $('source').onchange = updatePart
-$('builtin').onclick = () => location.reload()
-$('useScore').onclick = async () => {
+function groupStrums(rows) {
+  const groups = []
+  for (let i = 0; i < rows.length; ) {
+    let end = i + 1
+    while (end < rows.length && rows[end].t === rows[i].t) end++
+    groups.push(end === i + 1 ? rows[i] : { ...rows[i], chord: rows.slice(i, end) })
+    i = end
+  }
+  return groups
+}
+async function makeLesson() {
+  const title = $('songName').value.trim()
+  if (!title) throw Error('Give the lesson a title.')
+  const id = crypto.randomUUID()
+  const kind = imported ? $('source').value : 'file'
+  const song = { id, title, kind, tuning: originalTuning }
+  if (kind === 'file') {
+    song.blob = recording.blob
+    song.wave = recording.wave
+  }
+  if (!imported) {
+    if (!recording.targets.length)
+      throw Error('No clear pitches found. Add a matching tab or try another recording.')
+    song.detail = 'MP3 · Estimated notes'
+    song.notes = recording.targets.map(([t, n]) => {
+      const lane = strings.findLastIndex((s) => s <= n)
+      return { t, n, lane, fret: n - strings[lane] }
+    })
+    return song
+  }
   const part = imported.parts[$('part').selectedIndex]
-  const synth = $('source').value === 'guide'
   const offset = $('lead').valueAsNumber,
     rate = $('rate').valueAsNumber / 100
+  const end = kind === 'file' ? recording.duration : 300.95
+  const synth = kind === 'guide',
+    style = $('chordStyle').value
   if (
     !synth &&
     (!Number.isFinite(offset) ||
       !Number.isFinite(rate) ||
       offset < 0 ||
-      offset >= 300 ||
+      offset >= end ||
       rate < 0.25 ||
       rate > 2.5)
-  ) {
-    busy(false, 'Check the start time and speed.')
-    return
-  }
+  )
+    throw Error('Check the start time and speed.')
   const first = part.notes[0].t
   let rows = part.notes.map((n) => ({ ...n, t: synth ? n.t + 1 : (n.t - first) / rate + offset }))
-  if (!synth) rows = rows.filter((n) => n.t < 300.85)
-  if ($('chordStyle').value === 'top') rows = rows.filter((n, i, a) => i === 0 || n.t !== a[i - 1].t)
-  if (!rows.length) {
-    busy(false, 'No playable notes in this part.')
-    return
+  if (!synth) rows = rows.filter((n) => n.t < end - 0.1)
+  if (style === 'top') rows = rows.filter((n, i, a) => !i || n.t !== a[i - 1].t)
+  if (!rows.length) throw Error('No playable notes in this interval.')
+  song.detail =
+    part.name +
+    (part.capo ? ' · Capo ' + part.capo : '') +
+    ' · ' +
+    { file: 'MP3', guide: 'Tab', band: 'Wamintirile' }[kind]
+  song.tuning = part.tuning.map((p, i) => (p === 64 && i === 5 ? 'e' : nameOf(p).slice(0, -1)))
+  if (synth) {
+    const { wav } = await processScore({ notes: rows })
+    song.blob = new Blob([wav], { type: 'audio/wav' })
+    const duration = rows.at(-1).t + 3
+    song.wave = new Array(1400).fill(1)
+    for (const note of rows) {
+      const pos = Math.floor((note.t / duration) * song.wave.length)
+      song.wave.fill(80, pos, pos + Math.max(2, Math.ceil((note.length * 400) / duration)))
+    }
   }
+  song.notes = style === 'strum' ? groupStrums(rows) : rows
+  return song
+}
+$('useScore').onclick = async () => {
   busy(true, 'Preparing your lesson…')
   try {
-    let url
-    if (synth) {
-      const { wav } = await processScore({ notes: rows })
-      url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }))
-    }
+    const song = await makeLesson()
     if (!$('scorePicker').open) {
-      if (url) URL.revokeObjectURL(url)
-      busy(false, imported.title)
+      busy(false, '')
       return
     }
-    exitPart()
-    stopDrill()
-    const old = tracks.get('score')
-    if (url) tracks.set('score', url)
-    else tracks.delete('score')
-    if (old) URL.revokeObjectURL(old)
-    $('track').querySelector('[value="score"]')?.remove()
-    if (synth) $('track').add(new Option('Score audio', 'score'))
-    $('track').parentElement.hidden = synth
-    $('track').value = synth ? 'score' : 'wamintirile.mp3'
-    selectedTrack = ''
-    pendingTime = Math.max(0, rows[0].t - 0.28)
-    ready = false
-    notes = rows
-    if ($('chordStyle').value === 'strum') {
-      notes = []
-      for (let i = 0; i < rows.length; ) {
-        const first = rows[i]
-        let end = i + 1
-        while (end < rows.length && rows[end].t === first.t) end++
-        notes.push(end === i + 1 ? first : { ...first, chord: rows.slice(i, end) })
-        i = end
+    let failed = false
+    if ($('keepSong').checked) {
+      try {
+        await libraryData('save', song.id, song)
+      } catch {
+        failed = true
       }
     }
-    index = 0
-    cacheKey = frameKey = ''
-    holding = false
-    openNames.splice(
-      0,
-      6,
-      ...part.tuning.map((p, i) => (p === 64 && i === 5 ? 'e' : nameOf(p).slice(0, -1))),
-    )
-    document.querySelector('#title strong').textContent = imported.title
-    document.querySelector('#title small').textContent =
-      part.name + (part.capo ? ' · Capo ' + part.capo : '')
-    document.title = imported.title + ' · Guitar Highway'
-    scoreKey =
-      'rushPerformance:' + imported.title + ':' + $('part').selectedIndex + ':' + $('chordStyle').value
-    best = 0
-    try {
-      best = Number(localStorage.getItem(scoreKey)) || 0
-    } catch {}
-    previewPeaks = synth ? new Array(1400).fill(1) : null
-    if (synth) {
-      const end = rows.at(-1).t + 3
-      for (const note of rows) {
-        const pos = Math.floor((note.t / end) * previewPeaks.length)
-        previewPeaks.fill(80, pos, pos + Math.max(2, Math.ceil((note.length * 400) / end)))
-      }
+    song.temporary = failed || !$('keepSong').checked
+    if ($('scorePicker').open) {
+      await loadSong(song)
+      if (failed) say('Storage unavailable · Playing without saving', '#ffcc92', 4500)
     }
-    $('scorePicker').close()
-    setMode('learn')
-    await changeAudio()
-    busy(false, imported.title)
-    if (ready) say(rows.length + ' notes · Ready')
+    busy(false, '')
+    resetFiles()
+    showImport(false)
   } catch (e) {
     busy(false, e.message)
   }
