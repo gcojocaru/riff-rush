@@ -161,7 +161,11 @@ const fs = require('node:fs')
     const report = JSON.parse(fs.readFileSync(await download('#air-log'), 'utf8'))
     assert.equal(report.summary.hits, 2)
     assert.equal(report.summary.rejected['lift higher'], 1)
-    assert.ok(report.frames.some((f) => f.points.length === 1))
+    for (const [size, key] of ['emptyFrames', 'singleFrames', 'bothFrames'].entries()) {
+      assert.ok(report.summary[key] > 0)
+      assert.equal(report.summary[key], report.frames.filter((f) => f.points.length === size).length)
+    }
+    assert.ok(report.frames.some((f) => f.points.some((p) => p.contactY > p.y)))
     assert.deepEqual(
       report.frames
         .flatMap((f) => f.points)

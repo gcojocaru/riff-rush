@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { Strokes } from '../highway/air/tracker.mjs'
+import { Strokes, TipDetector } from '../highway/air/tracker.mjs'
 
 function play(frames, lift = 0.085) {
   const tracker = new Strokes()
@@ -106,3 +106,40 @@ const tips = (l, r) => [
 ]
 pair.update(tips(0.25, 0.68), 0, 0.64, 0.085)
 assert.ok(pair.update(tips(0.68, 0.25).reverse(), 50, 0.64, 0.085)[1].hit, 'alternating identical tips')
+
+// A bright stationary tip should not crowd out a small, warm-lit moving one.
+const width = 448,
+  height = 201
+const data = new Uint8ClampedArray(width * height * 4)
+function patch(x, y, w, h, rgb) {
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) data.set(rgb, 4 * (j * width + i))
+}
+patch(0, 0, width, height, [190, 164, 85])
+patch(300, 60, 14, 12, [45, 166, 217])
+patch(288, 79, 5, 8, [37, 123, 190])
+patch(55, 93, 6, 4, [85, 124, 109])
+patch(208, 77, 15, 12, [159, 172, 175])
+patch(129, 98, 16, 12, [44, 151, 49])
+const detector = new TipDetector()
+for (const profile of [195, 'blue']) {
+  const tips = detector.detect({ data, width, height }, profile)
+  assert.equal(tips.length, 2)
+  assert.ok(tips.some((p) => p.x < 0.15 && p.y < 0.5))
+  assert.ok(tips.some((p) => p.x > 0.65))
+}
+assert.equal(detector.detect({ data, width, height }, 285).length, 0)
+
+const cap = (x, y, span = 0.025) => ({ x, y, span, color: 3 })
+function twoFrames(from, to, delay) {
+  const s = new Strokes()
+  s.update([from], 0, 0.64, 0.085)
+  s.update([], 60, 0.64, 0.085)
+  return s.update([to], delay, 0.64, 0.085)[0]
+}
+assert.ok(twoFrames(cap(0.8, 0.3), cap(0.81, 0.626), 100).hit, 'edge touched without crossing center')
+assert.ok(!twoFrames(cap(0.8, 0.3), cap(0.81, 0.6), 100).hit, 'swing stopped short')
+assert.ok(twoFrames(cap(0.55, 0.34, 0.018), cap(0.6, 0.7, 0.046), 100).hit, 'width changed with blur')
+assert.ok(twoFrames(cap(0.11, 0.49), cap(0.09, 0.69), 185).hit, 'brief loss on a vertical stroke')
+assert.ok(!twoFrames(cap(0.11, 0.49), cap(0.29, 0.69), 185).hit, 'unrelated tip after a gap')
+assert.ok(!twoFrames(cap(0.11, 0.49), cap(0.09, 0.69), 240).hit, 'expired tip after a gap')
+console.log('Warm light, grip rejection, cap edges, blur and occlusion passed')

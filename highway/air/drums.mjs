@@ -1,5 +1,5 @@
-import { Strokes, TipDetector, sampleHue, readyLift } from './tracker.mjs?v=diag1'
-import { createDebug } from './debug.mjs?v=diag1'
+import { Strokes, TipDetector, sampleHue, readyLift } from './tracker.mjs?v=caps1'
+import { createDebug } from './debug.mjs?v=caps1'
 import { createKit } from './kit.mjs'
 
 const surface = $('band-midi')

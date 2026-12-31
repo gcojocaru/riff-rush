@@ -147,12 +147,21 @@ export function createDebug({ button, view, sample, settings, lock }) {
     const { frames, elapsedMs } = t.data
     const fps = (frames.length * 1000) / Math.max(1, elapsedMs)
     const missing = frames.filter((f) => !f.points.length).length
+    const both = frames.filter((f) => f.points.length === 2).length
+    const single = frames.length - both - missing
     const rejected = frames
       .flatMap((f) => f.points)
       .filter((p) => p.crossingMs != null && p.event !== 'hit')
     const counts = {}
     for (const p of rejected) counts[p.event] = (counts[p.event] || 0) + 1
-    t.data.summary = { hits: t.hits, rejected: counts, emptyFrames: missing, trackingFps: round(fps) }
+    t.data.summary = {
+      hits: t.hits,
+      rejected: counts,
+      emptyFrames: missing,
+      singleFrames: single,
+      bothFrames: both,
+      trackingFps: round(fps),
+    }
     log.href = URL.createObjectURL(new Blob([JSON.stringify(t.data)], { type: 'application/json' }))
     log.download = 'air-drums.json'
     $('air-summary').textContent =
@@ -171,7 +180,15 @@ export function createDebug({ button, view, sample, settings, lock }) {
     $('air-report').textContent = [
       !blob.size ? 'Video unavailable. The log is ready.' : '',
       ...Object.entries(counts).map(([key, value]) => reasons[key] + ' (' + value + ').'),
-      missing ? missing + ' of ' + frames.length + ' frames had no tracking.' : '',
+      frames.length
+        ? 'Both ' +
+          (t.data.hands ? 'hands' : 'tips') +
+          ' tracked in ' +
+          Math.round((100 * both) / frames.length) +
+          '% of frames.'
+        : '',
+      single ? 'One tracked in ' + single + ' frames.' : '',
+      missing ? 'None tracked in ' + missing + ' frames.' : '',
       'Save before leaving this page.',
     ]
       .filter(Boolean)
@@ -264,6 +281,7 @@ export function createDebug({ button, view, sample, settings, lock }) {
           slot: p.slot,
           x: round(p.x),
           y: round(p.y),
+          contactY: round(p.contact),
           span: p.span && round(p.span),
           armed: p.armed,
           velocity: round(p.velocity),

@@ -4,15 +4,19 @@ export const readyLift = (lift) => lift * 0.62
 export class Strokes {
   tracks = []
   update(points, stamp, line, lift) {
-    const tracks = this.tracks.filter((t) => stamp - t.stamp <= 160)
+    const tracks = this.tracks.filter((t) => stamp - t.stamp <= (t.color === 3 ? 210 : 160))
     const pairs = []
     for (const p of points)
       for (const t of tracks) {
         const dx = Math.abs(p.x - t.x),
           dy = Math.abs(p.y - t.y)
         if (dx < 0.23 && dy < 0.62 && p.color === t.color) {
-          const ratio = p.span && t.span ? p.span / t.span : 1
-          if (ratio < 0.42 || ratio > 2.4) continue
+          const ratio = p.span && t.width ? p.span / t.width : 1
+          // In a vertical swing the colored patch can briefly shrink to a
+          // streak. Allow a longer gap only for a raised cap landing nearby.
+          const aligned = dx < 0.095 && p.color === 3
+          if (stamp - t.stamp > 160 && (!aligned || !t.armed || p.y < line)) continue
+          if (aligned ? ratio < 0.25 || ratio > 4 : ratio < 0.42 || ratio > 2.4) continue
           const predicted = t.x + Math.max(-0.08, Math.min(0.08, t.step || 0))
           pairs.push({ p, t, cost: (p.x - predicted) ** 2 * 9 + dy * dy + 0.015 * Math.log(ratio) ** 2 })
         }
@@ -37,9 +41,14 @@ export class Strokes {
       const prev = matched.get(p)
       const t = { ...p, stamp, armed: prev?.armed || false, last: prev?.last ?? -Infinity, velocity: 0 }
       t.slot = prev?.slot
+      t.width = p.color === 3 && prev?.width && p.span ? prev.width * 0.55 + p.span * 0.45 : p.span
+      // A physical cap touches a pad before its center crosses it. Keep
+      // half the rearm distance clear so resting tips cannot repeat.
+      const edge = p.color === 3 && p.span ? Math.min(0.023, readyLift(lift) / 2, p.span * 0.85) : 0
+      t.contact = p.y + edge
       t.step = prev ? p.x - prev.x : 0
       if (p.y < line - readyLift(lift)) t.armed = true
-      if (!prev && p.y >= line) t.event = 'started low'
+      if (!prev && t.contact >= line) t.event = 'started low'
       if (prev && stamp > prev.stamp) {
         const speed = ((p.y - prev.y) * 1000) / (stamp - prev.stamp)
         t.velocity = speed
@@ -49,12 +58,12 @@ export class Strokes {
           if (speed > lift * 5) t.swing = { stamp, speed }
           else if (prev.swing && stamp - prev.swing.stamp <= 100) t.swing = prev.swing
         }
-        if (prev.y < line && p.y >= line) {
-          const fraction = (line - prev.y) / (p.y - prev.y)
+        if (prev.contact < line && t.contact >= line) {
+          const fraction = (line - prev.contact) / (t.contact - prev.contact)
           t.crossing = prev.stamp + (stamp - prev.stamp) * fraction
           t.xAtLine = prev.x + (p.x - prev.x) * fraction
           if (!t.armed) t.event = 'lift higher'
-          else if (!t.swing) t.event = 'too slow'
+          else if (!t.swing || speed <= 0) t.event = 'too slow'
           else if (stamp - t.last <= 75) t.event = 'too soon'
           else {
             t.event = 'hit'
@@ -114,12 +123,27 @@ export class TipDetector {
     const { mask, queue } = this
     const pair = profile !== 'tips'
     const center = profile === 'blue' ? 196 : profile
+    const cyan = pair && center >= 177 && center <= 207
     const tolerance = profile === 'blue' ? 24 : 18
     for (let i = 0; i < size; i++) {
       const r = data[4 * i],
         g = data[4 * i + 1],
         b = data[4 * i + 2]
       if (pair) {
+        // A blurred cyan cap under warm light can turn teal and lose
+        // saturation. Require both channels to stand out against red.
+        const green = g - r,
+          blue = b - r
+        if (
+          cyan &&
+          g >= 65 &&
+          green >= Math.max(20, g * 0.16) &&
+          blue >= Math.max(10, green * 0.32) &&
+          green >= blue * 0.45
+        ) {
+          mask[i] = 3
+          continue
+        }
         const angle = hue(r, g, b)
         if (angle === null) continue
         const delta = Math.abs(angle - center)
@@ -190,7 +214,16 @@ export class TipDetector {
         )
       )
         continue
-      if (pair && c.score < selected[0]?.score * 0.075) continue
+      if (pair && selected.length) {
+        const best = selected[0]
+        const gap = Math.abs(c.x - best.x)
+        // Ignore small diagonal grip accents. Across the kit a moving
+        // tip can be much fainter than a stationary one.
+        if (cyan && gap < best.w * 1.6 && Math.abs(c.y - best.y) < best.w * 3 && c.w < best.w * 0.65)
+          continue
+        const separate = cyan && gap > width * 0.11
+        if (c.score < best.score * (separate ? 0.03 : 0.075)) continue
+      }
       if (!pair && selected.some((p) => p.color === c.color)) continue
       selected.push(c)
       if (selected.length === 2) break
