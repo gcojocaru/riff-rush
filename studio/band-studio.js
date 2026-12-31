@@ -1,44 +1,103 @@
-const sky = document.getElementById('sky')
-new ResizeObserver(() => landscape(sky)).observe(sky)
+const icon = (name) =>
+  '<svg class="icon" aria-hidden="true"><use href="studio/icons.svg#i-' + name + '"/></svg>'
+document.querySelectorAll('[data-icon]').forEach((el) => {
+  el.outerHTML = icon(el.dataset.icon)
+})
 const parts = [
   [
     'guitar',
     'Guitar',
-    'Play the estimated lead line with a guitar, or tap the six strings.',
-    'Estimated',
+    'Play the estimated lead line on guitar or tap the six strings.',
+    'studio/preview/guitar.mp3',
   ],
   [
     'bass',
     'Bass',
-    'Plug in a four-string bass or use A S D F to follow the estimated bass line.',
-    'Estimated',
+    'Play the estimated bass line on four strings or use A S D F.',
+    'studio/preview/bass.mp3',
   ],
   [
     'keyboard',
     'Keyboard',
-    'Play the estimated guitar melody on keys. Choose Guitar guide to hear it. The piano track is nearly silent.',
-    'Adapted',
+    'Play the guitar melody on keys. The original piano is nearly silent.',
+    'studio/preview/guitar.mp3',
   ],
   [
     'drums',
     'Drums',
-    'Play kick, snare and hi-hat with MIDI, touch or computer keys. The beat is an estimate.',
-    'Simplified',
+    'Follow a simplified beat on kick, snare and hi-hat with MIDI, keys or touch.',
+    'studio/preview/drums.mp3',
   ],
   [
     'vocals',
     'Vocals',
-    'Sing the estimated lead line with a mic and headphones. Choose Watch to follow without a mic.',
-    'Estimated',
+    'Sing the estimated lead into your mic or follow along in Watch.',
+    'studio/preview/vocals.mp3',
   ],
 ]
+const audition = document.getElementById('audition')
+let preview = null,
+  selected
+// Compare the same twelve seconds of the chorus across instruments.
+
+function previewState(on, message) {
+  audition.setAttribute('aria-pressed', String(on))
+  const name = selected[0] === 'keyboard' ? 'guitar guide' : selected[1].toLowerCase()
+  audition.querySelector('span').textContent = message || (on ? 'Stop ' : 'Preview ') + name
+}
+function stopPreview() {
+  if (preview) {
+    const old = preview
+    preview = null
+    old.pause()
+    old.removeAttribute('src')
+    old.load()
+  }
+  previewState(false)
+}
+async function listenToPart() {
+  stopPreview()
+  const clip = (preview = new Audio())
+  clip.src = selected[3]
+  clip.volume = 0.85
+  previewState(true)
+
+  clip.onended = () => {
+    if (clip === preview) stopPreview()
+  }
+  try {
+    await clip.play()
+  } catch {
+    if (clip !== preview) return
+    stopPreview()
+    previewState(false, 'Retry preview')
+  }
+}
+audition.onclick = () => (preview ? stopPreview() : listenToPart())
+window.addEventListener('pagehide', stopPreview)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopPreview()
+})
 const floor = document.getElementById('parts')
-parts.forEach(([id, name, description, status], i) => {
+parts.forEach(([id, name], i) => {
   const button = document.createElement('button')
   button.className = 'part'
   button.type = 'button'
-  button.innerHTML = `<span class="art art-${id}" aria-hidden="true">${art(id)}</span><span class="part-name">${name}</span><small>${status}</small>`
+  button.style.setProperty('--slice', i * 25 + '%')
+  button.innerHTML =
+    '<span class="photo" aria-hidden="true"></span><span class="check">' +
+    icon('check') +
+    '</span><span class="part-name">' +
+    name +
+    '</span>'
   button.addEventListener('click', () => select(id))
+  button.onkeydown = (event) => {
+    if (!['ArrowRight', 'ArrowLeft'].includes(event.key)) return
+    event.preventDefault()
+    const next = (i + (event.key === 'ArrowRight' ? 1 : -1) + parts.length) % parts.length
+    floor.children[next].focus()
+    select(parts[next][0])
+  }
   floor.append(button)
 })
 function select(id) {
@@ -50,13 +109,17 @@ function select(id) {
   }
   const index = parts.findIndex((p) => p[0] === id)
   const part = parts[index]
+  const changed = selected !== part
+  selected = part
+  if (changed && preview) listenToPart()
+  else previewState(!!preview)
   ;[...floor.children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)))
   document.getElementById('selected-title').textContent = part[1]
   document.getElementById('description').textContent = part[2]
-  let progress = 'No saved progress yet'
+  let progress = 'New part'
   try {
     const value = JSON.parse(localStorage.getItem('rush:pilot:' + id))
-    if (value)
+    if (value && (value.mastered || value.best))
       progress = `${Number(value.mastered) || 0} of ${Number(value.count) || 0} mastered · Best ${Number(value.best) || 0}`
   } catch (e) {}
   document.getElementById('progress').textContent = progress

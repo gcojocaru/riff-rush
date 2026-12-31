@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Virtual Band · Riff Rush</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="studio/band-studio.css" />
+    <link rel="stylesheet" href="studio/band-studio.css?v=stage1" />
   </head>
   <body>
     <header>
@@ -16,42 +16,49 @@
             <path d="M22 5 10 21h9l-2 11 13-17h-9Z" fill="#0d101b" /></svg
           >RIFF<span>RUSH</span></a
         >
+
         <nav aria-label="Main navigation">
-          <a href="index.html">Game</a><a href="learn.html">Practice studio</a
-          ><a href="highway.html">Highway</a>
+          <a href="studio.html" aria-current="page">Virtual Band</a><a href="index.html">Game</a
+          ><a href="learn.html">Practice studio</a><a href="highway.html">Highway</a>
         </nav>
+        <div class="saved">
+          <a id="library" aria-label="Library"><i data-icon="list-music"></i><span>Library</span></a
+          ><a id="history" aria-label="Progress"><i data-icon="gauge"></i><span>Progress</span></a>
+        </div>
       </div>
     </header>
     <main class="shell">
-      <section class="intro">
-        <canvas id="sky" aria-hidden="true"></canvas>
-        <div>
-          <p class="eyebrow">Virtual Band</p>
-          <h1>Wamintirile</h1>
-          <p>Alternosfera <span>·</span> 5:00 <span>·</span> 5 parts</p>
-        </div>
+      <section class="intro" aria-label="Song">
+        <div class="eyebrow"><i data-icon="audio-lines"></i>Virtual Band</div>
+        <h1>Wamintirile</h1>
+        <div class="artist">Alternosfera <span aria-hidden="true"></span> 5:00</div>
       </section>
       <section aria-labelledby="parts-title">
         <div class="section-title">
           <h2 id="parts-title">Choose your part</h2>
-          <p>Progress saved separately on this device</p>
+          <button id="audition" type="button" aria-pressed="false">
+            <i data-icon="headphones"></i><span>Preview guitar</span
+            ><span class="bars" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>
+          </button>
         </div>
         <div class="floor" id="parts" role="group" aria-label="Choose an instrument"></div>
       </section>
       <section class="session" aria-labelledby="selected-title">
         <div aria-live="polite">
-          <h2 id="selected-title">Guitar</h2>
+          <div class="details">
+            <h2 id="selected-title">Guitar</h2>
+            <span id="progress"></span>
+          </div>
           <p id="description"></p>
-          <p id="progress"></p>
         </div>
         <div class="actions">
-          <a class="primary" id="play">Play</a><a id="learn">Learn</a><a id="watch">Watch</a>
-          <a id="practice">Practice</a><a id="library">Library</a><a id="history">Progress</a>
+          <a id="watch"><i data-icon="headphones"></i>Watch</a>
+          <a id="learn"><i data-icon="book-open"></i>Learn</a>
+          <a id="practice"><i data-icon="target"></i>Practice</a>
+          <a class="primary" id="play"><i data-icon="play"></i>Play</a>
         </div>
       </section>
     </main>
-    <script src="studio/scene.js"></script>
-    <script src="studio/band-art.js"></script>
-    <script src="studio/band-studio.js"></script>
+    <script src="studio/band-studio.js?v=stage1"></script>
   </body>
 </html>

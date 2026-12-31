@@ -126,6 +126,13 @@ async function main() {
       }
     }
 
+    const previewButton = page.locator('#audition')
+    await previewButton.click()
+    await page.waitForFunction(() => preview?.currentTime > 0)
+    await cards.nth(4).press('ArrowLeft')
+    await page.waitForFunction(() => preview?.src.endsWith('preview/drums.mp3') && preview.currentTime > 0)
+    await previewButton.click()
+    assert.equal(await previewButton.getAttribute('aria-pressed'), 'false')
     await cards.first().click()
     await page.locator('#practice').click()
     await waitReady('guitar')
