@@ -14,6 +14,7 @@ export class Strokes {
           const ratio = p.span && t.width ? p.span / t.width : 1
           // In a vertical swing the colored patch can briefly shrink to a
           // streak. Allow a longer gap only for a raised cap landing nearby.
+          if (p.assisted && (dx > 0.1 || stamp - t.confirmed > 155)) continue
           const aligned = dx < 0.095 && p.color === 3
           if (stamp - t.stamp > 160 && (!aligned || !t.armed || p.y < line)) continue
           if (aligned ? ratio < 0.25 || ratio > 4 : ratio < 0.42 || ratio > 2.4) continue
@@ -41,13 +42,14 @@ export class Strokes {
       const prev = matched.get(p)
       const t = { ...p, stamp, armed: prev?.armed || false, last: prev?.last ?? -Infinity, velocity: 0 }
       t.slot = prev?.slot
+      t.confirmed = p.assisted ? (prev?.confirmed ?? -Infinity) : stamp
       t.width = p.color === 3 && prev?.width && p.span ? prev.width * 0.55 + p.span * 0.45 : p.span
       // A physical cap touches a pad before its center crosses it. Keep
       // half the rearm distance clear so resting tips cannot repeat.
       const edge = p.color === 3 && p.span ? Math.min(0.023, readyLift(lift) / 2, p.span * 0.85) : 0
       t.contact = p.y + edge
       t.step = prev ? p.x - prev.x : 0
-      if (p.y < line - readyLift(lift)) t.armed = true
+      if (p.y < line - readyLift(lift) && !p.assisted) t.armed = true
       if (!prev && t.contact >= line) t.event = 'started low'
       if (prev && stamp > prev.stamp) {
         const speed = ((p.y - prev.y) * 1000) / (stamp - prev.stamp)
@@ -234,5 +236,83 @@ export class TipDetector {
       color,
       span: w / width,
     }))
+  }
+}
+
+// Search for low-contrast motion only in the path of a recently visible cyan
+// stick. A weak patch cannot start a track or keep one alive indefinitely.
+export class MotionAssist {
+  reset() {
+    this.background = null
+  }
+  recover(image, points, tracks, stamp) {
+    const { width: w, height: h, data } = image
+    if (!this.background || this.background.length !== w * h) {
+      this.background = new Float32Array(w * h)
+      for (let i = 0; i < w * h; i++) this.background[i] = data[4 * i + 1] - data[4 * i]
+      return points
+    }
+    const bg = this.background
+    const recovered = [...points]
+    for (const track of tracks) {
+      const age = stamp - track.stamp
+      if (
+        recovered.length === 2 ||
+        track.color !== 3 ||
+        age > 145 ||
+        age <= 0 ||
+        stamp - track.confirmed > 155 ||
+        recovered.some((p) => Math.abs(p.x - track.x) < 0.09)
+      )
+        continue
+      // Search overlapping, cap-sized tiles. Exclude pixels already teal in
+      // the background, warm skin, and edges around the other stick.
+      const step = Math.max(3, Math.min(7, Math.round(((track.width || 0.02) * w) / 2)))
+      const x0 = track.x * w,
+        y0 = track.y * h
+      const reachX = Math.min(0.092, 0.032 + age * 0.00055) * w
+      const reachY = Math.min(0.54, 0.09 + age * 0.0055) * h
+      let best = null
+      for (
+        let y = Math.max(0, Math.floor(y0 - reachY));
+        y < Math.min(h - step * 2, y0 + reachY);
+        y += step
+      )
+        for (
+          let x = Math.max(0, Math.floor(x0 - reachX));
+          x < Math.min(w - step * 2, x0 + reachX);
+          x += step
+        ) {
+          if (recovered.some((p) => Math.abs(p.x * w - x - step) < w * 0.09)) continue
+          let score = 0,
+            sx = 0,
+            sy = 0,
+            n = 0
+          for (let j = y; j < y + step * 2; j++)
+            for (let i = x; i < x + step * 2; i++) {
+              const k = j * w + i
+              const r = data[4 * k],
+                g = data[4 * k + 1],
+                b = data[4 * k + 2],
+                green = g - r
+              if (g < 55 || green < 11 || b - r < 3 || b - r > green * 2.5 || green - bg[k] < 10)
+                continue
+              const weight = Math.min(40, green)
+              score += weight
+              sx += weight * (i + 0.5)
+              sy += weight * (j + 0.5)
+              n++
+            }
+          if (n < Math.max(8, step * step * 0.65)) continue
+          const px = sx / score,
+            py = sy / score
+          const quality = score / (1 + ((px - x0) / reachX) ** 2 + ((py - y0) / reachY) ** 2)
+          if (quality > 125 && (!best || quality > best.quality))
+            best = { x: px / w, y: py / h, quality }
+        }
+      if (best) recovered.push({ x: best.x, y: best.y, color: 3, span: track.width, assisted: true })
+    }
+    for (let k = 0; k < w * h; k++) bg[k] += 0.06 * (data[4 * k + 1] - data[4 * k] - bg[k])
+    return recovered
   }
 }

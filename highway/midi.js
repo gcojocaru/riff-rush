@@ -161,8 +161,8 @@
 
   function attack(pitch, time, source, velocity = 100) {
     if (!active || dialog.open) return
-    if (active === 'drums') window.airDrums?.sound(pitch, velocity)
     const stamp = normalizedTime(time)
+    if (active === 'drums') window.airDrums?.sound(pitch, velocity, stamp)
     if (active === 'keyboard' && source === 'midi' && !nextChord.length) {
       keyboardWindow(Array.from(held.values(), (n) => ({ n })))
     }

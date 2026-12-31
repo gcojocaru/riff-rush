@@ -1,6 +1,8 @@
-import { Strokes, TipDetector, sampleHue, readyLift } from './tracker.mjs?v=caps1'
-import { createDebug } from './debug.mjs?v=caps1'
-import { createKit } from './kit.mjs'
+import { setup, controls as consoleMarkup, createConsole, metronome, sessionReport } from './console.mjs'
+import { Soundcheck } from './soundcheck.mjs'
+import { MotionAssist, Strokes, TipDetector, sampleHue, readyLift } from './tracker.mjs?v=studio1'
+import { createDebug } from './debug.mjs?v=studio1'
+import { createKit } from './kit.mjs?v=studio1'
 
 const surface = $('band-midi')
 const button = document.createElement('button')
@@ -11,17 +13,7 @@ surface.querySelector('.band-midi-head').append(button)
 const dialog = document.createElement('dialog')
 dialog.id = 'air-setup'
 dialog.setAttribute('aria-labelledby', 'air-title')
-dialog.innerHTML = `
- <div class="air-cover"><form method="dialog"><button aria-label="Close air drums">${icon('x')}</button></form>
- <small>CAMERA KIT</small><h2 id="air-title">Air drums</h2></div>
- <div class="air-info">
- <p>Use blunt sticks and leave room to swing. Lift above the dashed line, then strike through the glowing line. Lift again to repeat.</p>
- <label><input type="radio" name="tracker" value="blue" checked><span><b>Matching blue tips</b>Use two cyan or blue caps. Choose Pick color for another matching pair.</span><i class="air-swatches"></i></label>
- <label><input type="radio" name="tracker" value="hands"><span><b>Hands</b>Use bare hands or hold sticks. Follow the dots on your knuckles.</span></label>
- <label><input type="radio" name="tracker" value="tips"><span><b>Green and pink tips</b>Use a different color on each stick.</span><i class="air-swatches duo"></i></label>
- <p id="air-message" role="status">Play freely while paused. Press Play for the song. No microphone. Recording is off unless you start a local clip in Debug.</p>
- <button id="air-start" class="primary">Start camera</button>
- </div>`
+dialog.innerHTML = setup
 document.body.append(dialog)
 const panel = document.createElement('div')
 panel.id = 'air-panel'
@@ -32,15 +24,12 @@ panel.innerHTML = `
  <canvas aria-hidden="true"></canvas>
  <div id="air-status"><span id="air-detected"></span><span id="air-counter"></span></div>
  <div id="air-pads"></div>
+ <div id="air-guide" role="status" hidden></div>
+ <div id="air-last" class="desktop-kit"></div>
  <button id="air-frozen" hidden aria-label="Pick the color of one tip"></button>
  <div id="air-hint" role="status" hidden></div>
  </div>
- <div class="air-tools">
- <div id="air-color-tools"><button id="air-pick"><span></span>Pick color</button><button id="air-reset" hidden title="Reset to blue tips" aria-label="Reset to blue tips">↺</button></div>
- <label>Height <input id="air-line" type="range" min="35" max="78" value="64" aria-label="Strike line height"></label>
- <select id="air-lift" aria-label="Stroke size"><option value=".044">Small strokes</option><option value=".085" selected>Normal strokes</option><option value=".145">Big strokes</option></select>
- <select id="air-layout" aria-label="Drum layout"><option value="3">3 pads</option><option value="5">5 pads</option><option value="6">6 pads</option><option value="9">9 pads</option></select>
- </div>`
+ ${consoleMarkup}`
 surface.append(panel)
 const view = $('air-view'),
   video = view.querySelector('video'),
@@ -102,7 +91,15 @@ const detector = new TipDetector()
 const picker = $('air-pick'),
   frozen = $('air-frozen'),
   hint = $('air-hint')
-const controls = ['air-layout', 'air-lift', 'air-line']
+const dashboard = createConsole(surface, button, view)
+const assist = new MotionAssist()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const fit = $('air-fit'),
+  guide = $('air-guide')
+let check = null,
+  fitTimer
+const histories = [[], []]
+const controls = ['air-layout', 'air-lift', 'air-line', 'air-preset']
 let customHue = null,
   picking = false,
   settings = {}
@@ -120,6 +117,15 @@ for (const id of controls) {
     save()
   })
 }
+if (Number.isInteger(settings.bpm) && settings.bpm >= 40 && settings.bpm <= 220)
+  $('air-tempo').value = settings.bpm
+const metro = metronome(
+  () => kit,
+  () => {
+    settings.bpm = Number($('air-tempo').value)
+    save()
+  },
+)
 const debug = createDebug({
   button,
   view,
@@ -137,8 +143,19 @@ const debug = createDebug({
     delayMs: Number($('delay').value),
   }),
   lock: (disabled) => {
-    for (const el of [picker, $('air-reset'), ...controls.map((id) => $(id))]) el.disabled = disabled
+    for (const el of [
+      report.button,
+      fit,
+      picker,
+      $('air-reset'),
+      $('air-focus'),
+      ...controls.map((id) => $(id)),
+    ])
+      el.disabled = disabled
   },
+})
+const report = sessionReport(names, colors, () => {
+  count = 0
 })
 function save() {
   try {
@@ -156,6 +173,8 @@ function finishPick() {
   frozen.hidden = hint.hidden = true
   view.classList.remove('picking')
   debug.trigger.disabled = false
+  fit.disabled = false
+  $('air-focus').disabled = report.button.disabled = false
   colorControls()
   resetMotion()
 }
@@ -163,6 +182,9 @@ picker.onclick = () => {
   if (picking) return finishPick()
   if (!live() || !sample.width) return
   if (running) run(false)
+  metro.stop()
+  fit.disabled = true
+  $('air-focus').disabled = report.button.disabled = true
   picking = true
   debug.trigger.disabled = true
   resetMotion()
@@ -189,7 +211,66 @@ $('air-reset').onclick = () => {
   save()
   finishPick()
 }
+function guideText(message, timeout = 0) {
+  clearTimeout(fitTimer)
+  guide.textContent = message
+  guide.hidden = !message
+  if (timeout) fitTimer = setTimeout(() => (guide.hidden = true), timeout)
+}
+const fitLabel = fit.innerHTML
+function lockFit(disabled) {
+  for (const el of [
+    report.button,
+    debug.trigger,
+    picker,
+    $('air-reset'),
+    $('air-line'),
+    $('air-lift'),
+    $('air-layout'),
+    $('air-focus'),
+  ])
+    el.disabled = disabled
+}
+function stopFit(message = '') {
+  check = null
+  lockFit(false)
+  fit.innerHTML = fitLabel
+  guideText(message, message ? 3400 : 0)
+  resetMotion()
+}
+fit.onclick = () => {
+  if (check) return stopFit()
+  if (!live() || picking) return
+  if (running) run(false)
+  metro.stop()
+  check = new Soundcheck()
+  resetMotion()
+  lockFit(true)
+  fit.textContent = 'Cancel soundcheck'
+  guideText('Play 4 natural strokes, lifting after each one')
+  fitTimer = setTimeout(() => stopFit('Try again with both tips or hands clearly visible'), 20000)
+}
+function calibrate(stamp) {
+  const before = check.swings.length
+  const result = check.sample(points, stamp)
+  if (!result) {
+    if (check.swings.length !== before)
+      guide.textContent = check.swings.length + ' / 4   ·   Keep playing'
+    return
+  }
+  $('air-line').value = result.height
+  $('air-lift').value = result.lift
+  settings['air-line'] = $('air-line').value
+  settings['air-lift'] = result.lift
+  save()
+  adjust()
+  stopFit(
+    'Kit fitted  ·  ' + result.height + '% height  ·  ' + $('air-lift').selectedOptions[0].textContent,
+  )
+}
 function resetMotion() {
+  histories.forEach((path) => (path.length = 0))
+  assist.reset()
   strokes = new Strokes()
   points = []
   delete detected.dataset.armed
@@ -197,7 +278,8 @@ function resetMotion() {
 }
 function adjust() {
   line = Number($('air-line').value) / 100
-  pads.style.top = line * 100 + '%'
+  pads.style.top = $('air-percent').textContent = $('air-line').value + '%'
+  view.style.setProperty('--line', pads.style.top)
   resetMotion()
 }
 function build() {
@@ -209,7 +291,11 @@ function build() {
       pad.style.setProperty('--glow', colors[pitch])
       pad.dataset.pitch = pitch
       pad.className = [42, 46, 49, 51].includes(pitch) ? 'cymbal' : 'drum'
-      pad.innerHTML = '<span></span><b>' + names[pitch] + '</b>'
+      const key = { 42: 'A', 46: 'S', 38: 'D', 36: 'F', 45: 'G', 47: 'H', 50: 'J', 49: 'K', 51: 'L' }[
+        pitch
+      ]
+      pad.innerHTML =
+        '<span><i></i></span><b>' + names[pitch] + '<kbd class="desktop-kit">' + key + '</kbd></b>'
       pad.onpointerdown = (e) => {
         e.preventDefault()
         bandMidi.attack(pitch, performance.now(), 'touch')
@@ -226,20 +312,44 @@ $('air-line').oninput = adjust
 $('air-layout').onchange = build
 $('air-lift').onchange = resetMotion
 
-function sound(pitch, velocity) {
-  if (picking || !live() || document.querySelector('dialog[open]')) return
-  kit.hit(pitch, velocity / 127, audio.muted ? 0 : audio.volume)
+function sound(pitch, velocity, stamp) {
+  if (check || picking || !live() || document.querySelector('dialog[open]')) return
+  kit.hit(pitch, velocity / 127, audio.muted ? 0 : audio.volume, $('air-preset').value)
+  const last = $('air-last')
+  last.textContent = names[pitch] || 'Hit'
+  last.style.color = colors[pitch] || 'white'
+  last.classList.add('lit')
+  clearTimeout(last.timer)
+  last.timer = setTimeout(() => last.classList.remove('lit'), 460)
+  report.add(pitch, metro.measure(stamp ?? performance.now()))
   count++
   const pad = pads.querySelector('[data-pitch="' + pitch + '"]')
   if (pad) {
+    if (!reducedMotion.matches) {
+      const ring = document.createElement('em')
+      pad.append(ring)
+      ring.animate(
+        [
+          { opacity: 0.95, transform: 'scale(.42)' },
+          { opacity: 0, transform: 'scale(1.35)' },
+        ],
+        { duration: 290, easing: 'ease-out' },
+      ).onfinish = () => ring.remove()
+    }
     pad.classList.add('struck')
     clearTimeout(pad.timer)
     pad.timer = setTimeout(() => pad.classList.remove('struck'), 135)
   }
 }
 function close() {
+  if (check) stopFit()
+  guideText('')
+  metro.stop()
+  report.reset()
   if ($('air-results').hidden) debug.dialog.close()
   debug.stop()
+  finishPick()
+  dashboard.reset()
   session++
   if (request != null) {
     if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(request)
@@ -254,8 +364,6 @@ function close() {
   video.srcObject = null
   kit?.close()
   kit = null
-  resetMotion()
-  finishPick()
   sample.width = canvas.width = 0
   panel.hidden = true
   detected.textContent = ''
@@ -326,6 +434,17 @@ function interpret(centers, stamp) {
         : 'Show matching tips'
       : 'Show ' + (method === 'hands' ? 'your hands' : 'pink & green tips')
   if (detected.textContent !== label) detected.textContent = label
+  dashboard.update(points, stamp, method === 'hands')
+  for (const p of points) {
+    const trail = histories[p.slot]
+    if (stamp - trail.at(-1)?.stamp > 110 || Math.abs(p.x - trail.at(-1)?.x) > 0.16) trail.length = 0
+    trail.push(p)
+    if (trail.length > 10) trail.shift()
+  }
+  if (check) {
+    calibrate(stamp)
+    return
+  }
   const tracked = points
   for (const p of tracked) {
     if (!p.hit) continue
@@ -386,7 +505,10 @@ function schedule(id) {
       pixels.drawImage(video, (sourceW - sw) / 2, (sourceH - sh) / 2, sw, sh, 0, 0, w, h)
       pixels.resetTransform()
       const profile = method === 'blue' ? (customHue ?? 'blue') : 'tips'
-      interpret(detector.detect(pixels.getImageData(0, 0, w, h), profile), stamp)
+      const frame = pixels.getImageData(0, 0, w, h)
+      const tips = detector.detect(frame, profile)
+      const cyan = profile === 'blue' || (profile >= 177 && profile <= 207)
+      interpret(cyan ? assist.recover(frame, tips, strokes.tracks, stamp) : tips, stamp)
     } else {
       pixels.drawImage(video, 0, 0, w, h)
       waiting = true
@@ -413,7 +535,7 @@ start.onclick = async () => {
   start.textContent = 'Waiting for camera…'
   method = dialog.querySelector('input:checked').value
   try {
-    kit = createKit()
+    kit = createKit(() => (audio.muted ? 0 : audio.volume), metro.flash)
     await kit.resume()
     if (id !== session) return
     const media = await navigator.mediaDevices.getUserMedia({
@@ -467,6 +589,8 @@ start.onclick = async () => {
 
 function draw(t, notes, index, now, running) {
   if (!live() || panel.hidden) return
+  if (check && (running || document.querySelector('dialog[open]'))) stopFit()
+  metro.sync(!!check || picking)
   const w = view.clientWidth,
     h = view.clientHeight
   const dpr = Math.min(devicePixelRatio, 2)
@@ -527,7 +651,7 @@ function draw(t, notes, index, now, running) {
         ctx.fill()
       }
     }
-  if (now - lastSample < 280)
+  if (now - lastSample < 155)
     for (const p of points) {
       const color =
         p.color === 3
@@ -542,6 +666,28 @@ function draw(t, notes, index, now, running) {
       const x = p.x * w,
         y = p.y * h
       ctx.save()
+      const trail = histories[p.slot]
+      if (!reducedMotion.matches) {
+        ctx.lineCap = 'round'
+        ctx.strokeStyle = color
+        ctx.shadowColor = color
+        ctx.shadowBlur = 7
+        for (let i = 1; i < trail.length; i++) {
+          const a = trail[i - 1],
+            b = trail[i],
+            alpha = 1 - (now - a.stamp) / 165
+          if (alpha <= 0) continue
+          ctx.lineWidth = 1 + alpha * 5
+          ctx.globalAlpha = alpha * 0.65
+          ctx.beginPath()
+          ctx.moveTo(a.x * w, a.y * h)
+          ctx.lineTo(b.x * w, b.y * h)
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+        ctx.lineWidth = 1
+        ctx.shadowBlur = 0
+      }
       if (p.armed && p.y < line) {
         ctx.strokeStyle = color
         ctx.globalAlpha = 0.65

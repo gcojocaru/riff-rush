@@ -40,3 +40,11 @@ With the camera active, select **Debug** and **Record 15 seconds**. The song pau
 The log uses milliseconds relative to recording start, normalized coordinates from the top left, and vertical velocity in view heights per second. A camera hit can be rejected by song scoring. A rejected crossing is visible motion that failed a stroke rule. A missing tip can leave no crossing at all. Compare the clip with the log to identify those gaps.
 
 Run `node tests/tracker.mjs` for deterministic motion tests. The browser test checks local preview and downloads, rejected crossings, scoring, stream cleanup and log fallback. Set `AIR_TIMER=1` to include the full mobile recording timer.
+
+### Desktop camera studio
+
+Start the camera and select **Soundcheck**. Play four natural strokes, lifting after each. The kit estimates the strike height and stroke size from the rebounds and saves them in the current browser. Refit it after changing your camera position. **Both tips** shows the share of processed frames that contained two markers over the last two seconds. Faint cyan patches are eligible for motion assistance only near a recently confirmed tip. Assisted positions are marked in the debug log. **Hide video** changes the backdrop while keeping camera tracking active.
+
+**Click** starts a free-play metronome. Tap to set the tempo or enter 40–220 BPM. Hit timing is measured against the nearest quarter note. Starting the song stops the metronome. **Session** shows pad totals and timing for the current kit session. Resetting stats or stopping the camera clears these counts. The session report includes MIDI and keyboard hits, while the diagnostic log only records camera tracking.
+
+Run `DESKTOP_ONLY=1 node tests/air-drums.cjs http://127.0.0.1:8814/` for desktop browser checks. Set `AIR_SHOTS` to a local output directory ending with a slash to capture simulated frames and verify extra desktop sizes. Keep personal videos and debug logs outside this repository.

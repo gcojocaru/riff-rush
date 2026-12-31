@@ -143,3 +143,41 @@ assert.ok(twoFrames(cap(0.11, 0.49), cap(0.09, 0.69), 185).hit, 'brief loss on a
 assert.ok(!twoFrames(cap(0.11, 0.49), cap(0.29, 0.69), 185).hit, 'unrelated tip after a gap')
 assert.ok(!twoFrames(cap(0.11, 0.49), cap(0.09, 0.69), 240).hit, 'expired tip after a gap')
 console.log('Warm light, grip rejection, cap edges, blur and occlusion passed')
+
+// Check occlusion assistance separately from the normal color detector.
+const { MotionAssist } = await import('../highway/air/tracker.mjs')
+const { Soundcheck } = await import('../highway/air/soundcheck.mjs')
+const assist = new MotionAssist()
+const motion = new Strokes()
+const image = { data, width, height }
+patch(0, 0, width, height, [180, 140, 78])
+patch(92, 99, 14, 10, [100, 119, 108])
+const observed = [cap(0.22, 0.37)]
+assist.recover(image, observed, [], 0)
+motion.update(observed, 0, 0.64, 0.085)
+assert.deepEqual(assist.recover(image, [], motion.tracks, 33), [], 'stationary teal background')
+patch(92, 115, 14, 10, [100, 119, 108])
+assert.deepEqual(detector.detect(image, 195), [])
+const faded = assist.recover(image, [], motion.tracks, 60)
+assert.equal(faded.length, 1)
+assert.ok(faded[0].assisted)
+motion.update(faded, 60, 0.64, 0.085)
+const next = motion.update([cap(0.22, 0.72)], 100, 0.64, 0.085)
+assert.ok(next[0].hit)
+assert.deepEqual(assist.recover(image, [], motion.tracks, 301), [], 'expired weak track')
+assert.deepEqual(assist.recover(image, [], [], 320), [], 'weak signal cannot start a track')
+
+const fit = new Soundcheck()
+let result
+for (let i = 0; i < 4; i++) {
+  const t = i * 400
+  const sample = (y, dt) => fit.sample([{ slot: 0, x: 0.35, y }], t + dt)
+  sample(0.4, 0)
+  sample(0.42, 45)
+  sample(i === 0 ? 0.89 : 0.64, 100)
+  result = sample(0.42, 175)
+}
+assert.equal(result.height, 59)
+assert.equal(result.lift, '.085')
+assert.equal(fit.swings.length, 4)
+console.log('Motion recovery, static background and natural reach calibration passed')

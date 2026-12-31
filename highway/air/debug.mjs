@@ -279,6 +279,7 @@ export function createDebug({ button, view, sample, settings, lock }) {
         if (p.hit) t.hits++
         return {
           slot: p.slot,
+          assisted: !!p.assisted,
           x: round(p.x),
           y: round(p.y),
           contactY: round(p.contact),

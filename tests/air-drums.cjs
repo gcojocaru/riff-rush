@@ -122,6 +122,72 @@ const fs = require('node:fs')
     await wait(() => $('air-detected').textContent === '2 tips tracked')
     assert.equal(await p.locator('#air-pads button').count(), 6)
     await snap('airBlue')
+    await click('#air-backdrop')
+    await p.selectOption('#air-preset', 'sub')
+    await click('#air-click')
+    await wait(() => document.querySelector('#air-beats .on'))
+    await p.keyboard.press('d')
+    await wait(
+      () => !$('air-timing').hidden && !$('air-timing').textContent.includes('Play on the beat'),
+    )
+    await p.evaluate(() => {
+      drumHits.length = 0
+    })
+    await snap('airStudio')
+    await click('#air-tap')
+    await p.waitForTimeout(460)
+    await click('#air-tap')
+    assert.ok(await p.evaluate(() => Number($('air-tempo').value) > 40))
+    await click('#air-click')
+    await click('#air-report-open')
+    assert.match(await p.textContent('#air-timed'), /of 1 hit within/)
+    assert.match(await p.textContent('#air-by-pad'), /Snare/)
+    await click('#air-clear')
+    await wait(() => $('air-counter').textContent.includes('0 hits'))
+    await click('#air-focus')
+    assert.equal(await p.locator('#air-fit').isVisible(), false)
+    await click('#air-focus')
+    await click('#air-backdrop')
+    await click('#air-fit')
+    await wait(() => $('air-detected').dataset.armed === '2')
+    for (let i = 0; i < 4; i++) {
+      await p.waitForTimeout(90)
+      await p.evaluate(() => (pair.right = 0.618))
+      await p.waitForTimeout(110)
+      await p.evaluate(() => (pair.right = 0.46))
+      await p.waitForFunction(
+        (n) => $('air-guide').textContent.startsWith(n),
+        i === 3 ? 'Kit fitted' : String(i + 1),
+      )
+    }
+    assert.deepEqual(await p.evaluate(() => drumHits), [])
+    assert.ok(await p.evaluate(() => Number($('air-line').value) < 64))
+    await p.evaluate(() => {
+      for (const [id, value] of [
+        ['air-lift', '.085'],
+        ['air-line', '64'],
+      ]) {
+        $(id).value = value
+        $(id).dispatchEvent(new Event('input'))
+        $(id).dispatchEvent(new Event('change'))
+      }
+    })
+    await click('#air-fit')
+    await click('#air-fit')
+    assert.equal(await p.isVisible('#air-guide'), false)
+    console.log('Focus, video toggle, tap tempo, metronome and four-stroke soundcheck passed')
+    if (process.env.AIR_SHOTS) {
+      for (const [width, height] of [
+        [1024, 690],
+        [1600, 960],
+        [1280, 800],
+      ]) {
+        await p.setViewportSize({ width, height })
+        await p.waitForTimeout(300)
+        await snap('kit' + width)
+        assert.ok(await p.evaluate(() => $('air-panel').scrollWidth <= $('air-panel').clientWidth))
+      }
+    }
     await click('#air-debug')
     await snap('airConsent')
     await click('#air-record')
@@ -141,7 +207,11 @@ const fs = require('node:fs')
     await wait(() => drumHits.length === 2)
     assert.deepEqual(await p.evaluate(() => drumHits), [36, 38])
     // A shallow rebound crosses the strike line without reaching the ready guide.
-    await p.evaluate(() => (pair.right = 0.593))
+    await p.evaluate(() => {
+      // Fix the cap center at 60% of the mirrored view, accounting for cover cropping.
+      const { clientHeight: h, clientWidth: w } = $('air-view')
+      pair.right = 0.5 + (0.1 * h) / Math.max(h, (w * 360) / 640)
+    })
     await p.waitForTimeout(230)
     await p.evaluate(() => (pair.right = 0.71))
     await p.waitForTimeout(230)
@@ -190,10 +260,10 @@ const fs = require('node:fs')
     await wait(() => drumHits.length === 4)
     await click('#air-reset')
     await wait(() => $('air-detected').textContent === 'Show blue tips')
-    await p.setViewportSize({ width: 390, height: 812 })
+    if (!process.env.DESKTOP_ONLY) await p.setViewportSize({ width: 390, height: 812 })
     await p.evaluate(() => (window.pair = { left: 0.46, right: 0.46 }))
     await wait(() => $('air-detected').textContent === '2 tips tracked')
-    await snap('airBlueMobile')
+    if (!process.env.DESKTOP_ONLY) await snap('airBlueMobile')
     if (process.env.AIR_TIMER) {
       await click('#air-debug')
       await click('#air-record')
@@ -264,9 +334,9 @@ const fs = require('node:fs')
     console.log('Two independent strikes, no retriggers, free play and Learn scoring passed')
     await p.selectOption('#air-layout', '5')
     assert.equal(await p.locator('#air-pads button').count(), 5)
-    await p.setViewportSize({ width: 390, height: 812 })
+    if (!process.env.DESKTOP_ONLY) await p.setViewportSize({ width: 390, height: 812 })
     await p.waitForTimeout(250)
-    await snap('airMobile')
+    if (!process.env.DESKTOP_ONLY) await snap('airMobile')
     await p.selectOption('#air-layout', '9')
     await p.click('#air-pads button[data-pitch="38"]')
     assert.equal(await p.evaluate(() => drumHits.at(-1)), 38)
