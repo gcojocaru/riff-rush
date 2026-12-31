@@ -407,3 +407,8 @@
 .air-info label:has(:checked) b {
   color: var(--mint);
 }
+
+#air-detected.lift::after {
+  content: ' · Lift';
+  color: #ffdda4;
+}

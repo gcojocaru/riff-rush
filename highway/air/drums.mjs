@@ -169,6 +169,8 @@ $('air-reset').onclick = () => {
 function resetMotion() {
   strokes = new Strokes()
   points = []
+  delete detected.dataset.armed
+  detected.classList.remove('lift')
 }
 function adjust() {
   line = Number($('air-line').value) / 100
@@ -231,6 +233,7 @@ function close() {
   finishPick()
   sample.width = canvas.width = 0
   panel.hidden = true
+  detected.textContent = ''
   surface.classList.remove('air-active')
   button.innerHTML = originalButton
   start.disabled = false
@@ -286,6 +289,9 @@ function interpret(centers, stamp) {
     return
   }
   points = strokes.update(seen, stamp, line, Number($('air-lift').value))
+  const armed = String(points.filter((p) => p.armed).length)
+  if (detected.dataset.armed !== armed) detected.dataset.armed = armed
+  detected.classList.toggle('lift', points.length > 0 && armed === '0')
   const item = method === 'hands' ? 'hand' : 'tip'
   const label = points.length
     ? points.length + ' ' + item + (points.length === 1 ? '' : 's') + ' tracked'
@@ -376,6 +382,7 @@ start.onclick = async () => {
   }
   const id = ++session
   start.disabled = true
+  detected.textContent = 'Starting camera…'
   start.textContent = 'Waiting for camera…'
   method = dialog.querySelector('input:checked').value
   try {
@@ -437,9 +444,10 @@ function draw(t, notes, index, now, running) {
     h = view.clientHeight
   const dpr = Math.min(devicePixelRatio, 2)
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    // A video frame may arrive before the first canvas paint. Keep that lift.
+    if (canvas.width) resetMotion()
     canvas.width = Math.round(w * dpr)
     canvas.height = Math.round(h * dpr)
-    resetMotion()
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, w, h)

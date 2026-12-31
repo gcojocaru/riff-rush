@@ -174,7 +174,9 @@ const fs = require('node:fs')
     console.log('Matching caps, six pads, shirt rejection, one-stick grip, pick color and reset passed')
     await click('[value="tips"]')
     await click('#air-start')
-    await wait(() => $('air-detected').textContent.includes('2 tips'))
+    await wait(
+      () => $('air-detected').textContent.includes('2 tips') && $('air-detected').dataset.armed === '2',
+    )
     assert.equal(await p.evaluate(() => requests[0].audio), false)
     await snap('airPlaying')
     await p.evaluate(() => moveSticks(0.72))
