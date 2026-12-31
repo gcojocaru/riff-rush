@@ -1,16 +1,23 @@
-// Perspective projection of a six-string neck. Camera-space depth 1 is the strike line.
+// Perspective projection of a stringed neck. Camera-space depth 1 is the strike line.
 const colors = ['#ff647e', '#ffad56', '#ffe273', '#62f2c9', '#67c5ff', '#c89aff']
-const openNames = ['E', 'A', 'D', 'G', 'B', 'e'],
+let openNames = ['E', 'A', 'D', 'G', 'B', 'e'],
   keys = 'ASDFGH'
 function createRoad(canvas, art, pads) {
   const c = canvas.getContext('2d')
   let width, height, unit, hit, horizon, depth, ratio
   let particles = [],
     painted = ''
-  const sparks = Array(6).fill(0)
+  let sparks, count, last
   const reduced = () => document.querySelector('#motion').checked
-  const x = (lane, z) => width / 2 + ((lane - 2.5) * unit) / z
+  const x = (lane, z) => width / 2 + ((lane - last / 2) * unit) / z
   const y = (z) => horizon + depth / z
+  function configure() {
+    count = openNames.length
+    last = count - 1
+    sparks = Array(count).fill(0)
+    particles = []
+    size()
+  }
   function size() {
     painted = ''
     width = canvas.clientWidth
@@ -22,13 +29,13 @@ function createRoad(canvas, art, pads) {
     hit = height * 0.82
     horizon = height * 0.312
     depth = hit - horizon
-    unit = Math.min(width * (width < 641 ? 0.153 : 0.108), height * 0.255)
-    pads.style.width = unit * 6 + 'px'
+    unit = Math.min((width * (width < 641 ? 0.918 : 0.648)) / count, height * 0.255)
+    pads.style.width = unit * count + 'px'
     pads.style.setProperty('--gapY', Math.min(unit * 0.47, height * 0.083) + 'px')
     landscape(art, true)
   }
   new ResizeObserver(size).observe(canvas)
-  size()
+  configure()
   function line(x1, y1, x2, y2, color, w = 1, blur = 0) {
     c.beginPath()
     c.moveTo(x1, y1)
@@ -144,8 +151,8 @@ function createRoad(canvas, art, pads) {
     c.globalAlpha = 1
     const pulse = reduced() ? 0 : peaks[Math.floor((t / 301) * peaks.length)] || 0
     glow(width / 2, top, unit * 2, '#f888b4' + Math.floor(35 + pulse * 0.5).toString(16))
-    strip(-0.55, 5.55, near, far, gradient(top, bottom, '#252243ce', '#16152df9', '#0b0e1b'))
-    for (let k = 0; k < 6; k++) {
+    strip(-0.55, last + 0.55, near, far, gradient(top, bottom, '#252243ce', '#16152df9', '#0b0e1b'))
+    for (let k = 0; k < count; k++) {
       strip(
         k - 0.48,
         k + 0.48,
@@ -159,19 +166,19 @@ function createRoad(canvas, art, pads) {
       const z = 1 + (i * 0.5 - (t % 0.5)) * 0.87
       if (z < near || z > far) continue
       const thin = 0.018 * z
-      strip(-0.47, 5.47, z, z + thin, '#c9caff28')
-      strip(-0.47, 5.47, z + thin, z + thin * 1.55, '#05071890')
+      strip(-0.47, last + 0.47, z, z + thin, '#c9caff28')
+      strip(-0.47, last + 0.47, z + thin, z + thin * 1.55, '#05071890')
       if ((i + Math.floor(t * 2)) % 4 === 0) disc(width / 2, y(z) - 5 / z, 5 / z, '#edeaf358', 0.53)
     }
-    for (let k of [-0.53, 5.53]) {
+    for (let k of [-0.53, last + 0.53]) {
       line(x(k, far), top, x(k, near), bottom, '#9872ff70', 6, 16)
       line(x(k, far), top, x(k, near), bottom, '#d1bcff', 1.7, 6)
     }
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < count; k++) {
       const px = x(k, 1),
         color = colors[k],
         a = Math.max(0, (sparks[k] - now) / 280)
-      const thick = 0.014 + (5 - k) * 0.005
+      const thick = (count === 4 ? 0.024 : 0.014) + (last - k) * 0.005
       const hot = active(k)
       if (hot || a > 0) {
         c.globalAlpha = a || 0.42
@@ -183,11 +190,11 @@ function createRoad(canvas, art, pads) {
       if (a > 0) glow(px, hit, unit * 0.98 * a, color + 'ad')
     }
     c.fillStyle = gradient(top, hit, '#b899ff00', '#0b0a1b00', '#130f2d00', '#9574fe24')
-    c.fillRect(x(-0.55, 1), hit - 9, unit * 6.1, 18)
-    line(x(-0.54, 1), hit, x(5.54, 1), hit, '#d3baff', 3, 14)
-    line(x(-0.53, 1), hit, x(5.53, 1), hit, '#fffbff', 1)
+    c.fillRect(x(-0.55, 1), hit - 9, unit * (count + 0.1), 18)
+    line(x(-0.54, 1), hit, x(last + 0.54, 1), hit, '#d3baff', 3, 14)
+    line(x(-0.53, 1), hit, x(last + 0.53, 1), hit, '#fffbff', 1)
     const radius = Math.min(unit * 0.36, height * 0.065)
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < count; k++) {
       const px = x(k, 1),
         color = colors[k],
         hot = active(k)
@@ -226,5 +233,5 @@ function createRoad(canvas, art, pads) {
     c.fillStyle = gradient(hit + radius * 0.65, height, '#090b1800', '#090b18df', '#090b18')
     c.fillRect(0, hit + radius * 0.65, width, height - hit)
   }
-  return { draw, burst }
+  return { draw, burst, configure }
 }

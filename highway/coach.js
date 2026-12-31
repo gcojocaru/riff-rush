@@ -47,7 +47,10 @@ function practiceAt(position) {
   const before = first ? notes[first - 1].t : 0
   const from = Math.max(0, startT - Math.min(0.48, (startT - before) * 0.5))
   const last = notes[next - 1].t
-  const to = Math.min(last + 0.6, (last + (notes[next]?.t ?? audio.duration)) * 0.5)
+  const to =
+    instrument === 'vocals'
+      ? Math.min(audio.duration, last + (notes[next - 1].length || 0.25))
+      : Math.min(last + 0.6, (last + (notes[next]?.t ?? audio.duration)) * 0.5)
   if (mode !== 'learn') setMode('learn')
   updateLoop()
   drill = { first, next, from, to, clean: 0, error: false, speed: $('tempo').value }

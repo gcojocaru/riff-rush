@@ -33,11 +33,15 @@ async function libraryData(action, id, entry) {
     tx.onabort = () => reject(tx.error)
     tx.oncomplete = () => resolve(request?.result)
     if (action === 'save') {
-      const { title, detail, kind } = entry
-      songs.put(
-        { id, title, detail, kind, count: baseParts(entry.notes).length, created: Date.now() },
+      const { title, detail, kind, primaryPartId, created = Date.now() } = entry
+      const parts = entry.parts?.map(({ id, instrument, name, notes }) => ({
         id,
-      )
+        instrument,
+        name,
+        count: baseParts(notes).length,
+      }))
+      const count = parts ? parts[0].count : baseParts(entry.notes).length
+      songs.put({ id, title, detail, kind, count, parts, primaryPartId, created }, id)
       lessons.put(entry, id)
     } else if (action === 'delete') {
       songs.delete(id)
@@ -62,15 +66,24 @@ function songRow(entry) {
     icon(entry.id === currentSong.id ? 'audio-lines' : 'play') +
     '</b><span><strong></strong><small></small><progress></progress></span><em></em>'
   b.querySelector('strong').textContent = entry.title
-  const history = sectionHistory(entry.id, entry.count)
-  const mastered = history.saved.filter((r) => r?.best >= 90).length
+  const arrangements = entry.parts || [entry]
+  let count = 0,
+    mastered = 0
+  for (const part of arrangements) {
+    const key = getPartKey(entry, part)
+    const baseCount = part.count ?? (part.notes ? baseParts(part.notes).length : entry.count)
+    const history = sectionHistory(key, baseCount)
+    count += history.count
+    mastered += history.saved.filter((r) => r?.best >= 90).length
+  }
+  const summary = arrangements.length > 1 ? arrangements.length + ' parts' : entry.detail
   b.querySelector('small').textContent =
-    entry.detail + ' · ' + history.count + (history.count === 1 ? ' section' : ' sections')
+    summary + ' · ' + count + (count === 1 ? ' section' : ' sections')
   const meter = b.querySelector('progress')
-  meter.max = history.count || 1
+  meter.max = count || 1
   meter.value = mastered
   meter.setAttribute('aria-label', 'Mastered sections')
-  b.querySelector('em').textContent = mastered + ' / ' + history.count
+  b.querySelector('em').textContent = mastered + ' / ' + count
   b.title = entry.title + ' · ' + mastered + ' sections mastered'
   b.onclick = async () => {
     if (importBusy) return
@@ -94,8 +107,15 @@ function songRow(entry) {
     remove.onclick = () => {
       if (importBusy) return
       removing = entry
-      $('removeHint').textContent =
-        'Remove “' + entry.title + '”, its saved audio, custom sections and progress from this browser?'
+      removeSelection.replaceChildren(new Option('Entire lesson', ''))
+      if (entry.parts?.length > 1) {
+        for (const part of entry.parts) {
+          const text = part.name + ' · ' + scoreInstruments[part.instrument]
+          removeSelection.add(new Option(text, part.id))
+        }
+      }
+      removeSelection.hidden = removeSelection.options.length === 1
+      removeSelection.onchange()
       $('removeSong').showModal()
     }
     row.append(remove)
@@ -117,23 +137,50 @@ async function showLibrary() {
     $('keepLabel').hidden = true
   }
 }
+const removeSelection = document.createElement('select')
+removeSelection.id = 'removeSelection'
+removeSelection.setAttribute('aria-label', 'Lesson or part to remove')
+removeSelection.style.cssText = 'max-width:100%;background:#111224;padding:9px;border-radius:8px'
+$('removeHint').before(removeSelection)
+removeSelection.onchange = () => {
+  $('removeHint').textContent = removeSelection.value
+    ? 'Remove this part, its custom sections and progress? Other parts and the shared audio stay in this browser.'
+    : 'Remove “' + removing.title + '”, its saved audio, custom sections and progress from this browser?'
+}
 $('deleteEntry').onclick = async () => {
   const id = removing.id
-  $('deleteEntry').disabled = true
+  const selected = removeSelection.value
+  $('deleteEntry').disabled = removeSelection.disabled = true
   try {
-    await libraryData('delete', id)
-    if (currentSong.id === id) await loadSong(builtinSong, false)
+    let remaining
+    if (selected) {
+      remaining = await libraryData('get', id)
+      remaining.primaryPartId ??= remaining.parts[0].id
+      remaining.parts = remaining.parts.filter((part) => part.id !== selected)
+      // primaryPartId stays fixed even when its part is removed. Reordering
+      // must never transfer the original part's progress to the next one.
+      remaining.created = removing.created
+      remaining.notes = remaining.parts[0].notes
+      remaining.tuning = remaining.parts[0].tuning
+      remaining.detail = remaining.parts[0].detail
+      await libraryData('save', id, remaining)
+    } else await libraryData('delete', id)
     try {
-      for (const prefix of ['rush:sections:2:', 'rush:ranges:', 'rushPerformance:local:'])
-        localStorage.removeItem(prefix + id)
+      for (const part of removing.parts || [removing]) {
+        if (selected && selected !== part.id) continue
+        const key = getPartKey(removing, part)
+        for (const prefix of ['rush:sections:2:', 'rush:ranges:', 'rushPerformance:local:'])
+          localStorage.removeItem(prefix + key)
+      }
     } catch {}
+    if (currentSong.id === id) await loadSong(remaining || builtinSong, false)
     $('removeSong').close()
     showLibrary()
   } catch {
     $('removeSong').close()
     $('libraryMsg').textContent = 'Could not remove this lesson. Try again.'
   } finally {
-    $('deleteEntry').disabled = false
+    $('deleteEntry').disabled = removeSelection.disabled = false
   }
 }
 $('keepEntry').onclick = () => $('removeSong').close()
@@ -150,39 +197,6 @@ $('addSong').onclick = () => {
 }
 async function loadSong(song, close = true) {
   $('audition').pause()
-  exitPart()
-  stopDrill()
-  run(false)
-  const old = tracks.get('score')
-  const band = song.kind === 'band'
-  $('track').querySelector('[value="score"]')?.remove()
-  if (!band) {
-    tracks.set('score', URL.createObjectURL(song.blob))
-    $('track').add(new Option('Lesson audio', 'score'))
-  } else tracks.delete('score')
-  $('track').parentElement.hidden = !band
-  $('track').value = band ? 'wamintirile.mp3' : 'score'
-  selectedTrack = ''
-  currentSong = song
-  chartRef = null
-  notes = song.notes
-  index = 0
-  cacheKey = frameKey = ''
-  holding = ready = false
-  pendingTime = Math.max(0, notes[0].t - 0.28)
-  openNames.splice(0, 6, ...song.tuning)
-  document.querySelector('#title strong').textContent = song.title
-  document.querySelector('#title small').textContent = song.detail
-  document.title = song.title + ' · Guitar Highway'
-  scoreKey = song === builtinSong ? 'rushPerformance' : 'rushPerformance:local:' + song.id
-  best = 0
-  try {
-    best = Number(localStorage.getItem(scoreKey)) || 0
-  } catch {}
-  previewPeaks = song.wave || null
   if (close) $('scorePicker').close()
-  setMode('learn')
-  await changeAudio()
-  if (old) URL.revokeObjectURL(old)
-  if (ready) say(notes.length + ' targets · Ready')
+  await activateSong(song, song.parts?.[0] || song)
 }

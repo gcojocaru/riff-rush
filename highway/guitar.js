@@ -1,4 +1,4 @@
-// Guitar input stays local. The tuner uses YIN, while strums need multiple
+// Guitar and bass input stays local. The tuner uses YIN, while strums need multiple
 // peaks from a longer window. A single input cannot identify physical strings.
 const guitarTools = (window.guitarTools = (() => {
   const defaultGate = Math.sqrt(0.000012)
@@ -22,7 +22,7 @@ const guitarTools = (window.guitarTools = (() => {
   }
   for (const name of Object.keys(shapes)) $('shape').add(new Option(name, name))
   function shape() {
-    const frets = shapes[$('shape').value]
+    const frets = instrument === 'guitar' && shapes[$('shape').value]
     selected = []
     $('tuningMeter').hidden = !!frets
     $('checkResult').hidden = !frets
@@ -31,7 +31,9 @@ const guitarTools = (window.guitarTools = (() => {
     if (!frets) return
     ;[...frets].forEach((f, i) => {
       const chip = document.createElement('span')
-      const note = f === 'x' ? null : strings[i] + Number(f)
+      // The standalone chord checker always demonstrates standard tuning,
+      // even when the selected lesson has alternate open-string pitches.
+      const note = f === 'x' ? null : guitarPitches[i] + Number(f)
       chip.innerHTML = (note === null ? 'Mute' : nameOf(note)) + '<b>' + f.toUpperCase() + '</b>'
       if (note === null) chip.className = 'muted'
       else selected.push({ n: note, chip })
@@ -56,12 +58,18 @@ const guitarTools = (window.guitarTools = (() => {
   }
   $('delay').addEventListener('input', save)
   function attach(track) {
-    spectrum = ac.createAnalyser()
-    spectrum.fftSize = ac.sampleRate > 64000 ? 16384 : 8192
-    spectrum.smoothingTimeConstant = 0
-    bins = new Float32Array(spectrum.frequencyBinCount)
-    analyser.connect(spectrum)
-    profileKey = 'rush:input:' + (track.getSettings().deviceId || 'default')
+    const bass = instrument === 'bass'
+    $('shape').parentElement.style.display = bass ? 'none' : ''
+    $('signal').setAttribute('aria-label', bass ? 'Bass signal' : 'Guitar signal')
+    if (!bass) {
+      spectrum = ac.createAnalyser()
+      spectrum.fftSize = ac.sampleRate > 64000 ? 16384 : 8192
+      spectrum.smoothingTimeConstant = 0
+      bins = new Float32Array(spectrum.frequencyBinCount)
+      analyser.connect(spectrum)
+    }
+    // Keep existing device profiles intact when switching to a lower register.
+    profileKey = (bass ? 'rush:input:bass:' : 'rush:input:') + (track.getSettings().deviceId || 'default')
     try {
       const config = JSON.parse(localStorage.getItem(profileKey))
       if (config?.gate > 0 && config.gate < 1 && Number.isFinite(config.delay)) {
@@ -70,8 +78,9 @@ const guitarTools = (window.guitarTools = (() => {
         $('delay').oninput()
       }
     } catch {}
-    $('help').textContent =
-      'Wear headphones. Pick a clean note for the tuner or choose a chord below. Audio stays on this device.'
+    $('help').textContent = bass
+      ? 'Wear headphones. Play one bass note at a time and mute between repeated notes. Audio stays on this device.'
+      : 'Wear headphones. Pick a clean note for the tuner or choose a chord below. Audio stays on this device.'
     $('soundcheck').hidden = false
     summary()
   }
@@ -86,8 +95,9 @@ const guitarTools = (window.guitarTools = (() => {
     profileKey = spectrum = bins = null
     gate = defaultGate
     $('soundcheck').hidden = true
-    $('help').textContent =
-      'Choose your guitar input and wear headphones. Connect to tune, calibrate, or check a chord. Audio stays on this device.'
+    $('help').textContent = instrument === 'bass'
+      ? 'Choose your bass input and wear headphones. Connect to tune or calibrate. Audio stays on this device.'
+      : 'Choose your guitar input and wear headphones. Connect to tune, calibrate, or check a chord. Audio stays on this device.'
     resetAttack()
   }
   function resetAttack() {
@@ -159,9 +169,22 @@ const guitarTools = (window.guitarTools = (() => {
     }
     if (beat < 8) {
       $('calStatus').textContent = 'Pick and mute · ' + (beat - 1) + ' / 6 · ' + c.hits.length + ' heard'
-      if (level < floor) c.armed = true
+      if (level < floor) {
+        c.armed = true
+        c.previous = null
+      }
       const last = c.hits.at(-1)
       if (c.armed && level >= floor && offset < 380 && last?.beat !== beat) {
+        // The low register needs more time to settle. Measure the same two
+        // stable pitch reads used in play instead of assuming a fixed delay.
+        if (instrument === 'bass') {
+          const p = pitch(buffer, ac.sampleRate, floor, 35)
+          const n = Number.isFinite(p) ? Math.round(p) : null
+          const stable = n !== null && c.previous === n && c.beat === beat
+          c.previous = n
+          c.beat = beat
+          if (!stable) return
+        }
         c.hits.push({ beat, offset, peak: level })
         c.armed = false
       } else if (last?.beat === beat) last.peak = Math.max(last.peak, level)
@@ -176,7 +199,7 @@ const guitarTools = (window.guitarTools = (() => {
     gate = Math.min(0.5, Math.max(floor, median(c.hits.map((h) => h.peak)) * 0.075))
     // Estimate the time at which the note detector responds, including the
     // player's timing, display frame cadence and the second stable pitch read.
-    const timing = median(c.hits.map((h) => h.offset)) + 32
+    const timing = median(c.hits.map((h) => h.offset)) + (instrument === 'bass' ? 0 : 32)
     $('delay').value = Math.min(300, Math.round(timing / 5) * 5)
     $('delay').oninput()
     save()
@@ -231,6 +254,7 @@ const guitarTools = (window.guitarTools = (() => {
     return { heard, message }
   }
   function process() {
+    if (instrument === 'bass' && !$('setup').open) return false
     let power = 0
     for (const v of buffer) power += v * v
     const level = Math.sqrt(power / buffer.length),

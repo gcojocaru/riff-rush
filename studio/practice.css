@@ -1119,3 +1119,5 @@ dialog a {
     top: 8px;
   }
 }
+
+@media(max-width:410px){nav:has(a[href="studio.html"].menu) #inputs span{display:none}}

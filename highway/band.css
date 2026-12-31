@@ -1,0 +1,194 @@
+.brandGroup {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.brandGroup .brand {
+  gap: 6px;
+}
+#instrument {
+  max-width: 140px;
+  min-width: 108px;
+  color: var(--mint);
+  font: 750 14px Manrope;
+  border: 1px solid #66f5cf50;
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #15232c;
+  appearance: auto;
+}
+#instrument option {
+  background: #141624;
+  color: white;
+}
+#inputs {
+  max-width: 180px;
+}
+#stage:has(#road[hidden]) #view {
+  width: 100%;
+  height: 95%;
+  object-fit: cover;
+}
+@media (max-width: 1120px) {
+  .brandGroup {
+    gap: 9px;
+  }
+  .brandGroup .brand span {
+    display: none;
+  }
+  #instrument {
+    font-size: 13px;
+    min-width: 98px;
+    max-width: 115px;
+  }
+  .tools {
+    gap: 12px;
+  }
+  .tools a span {
+    display: none;
+  }
+}
+@media (min-width: 641px) and (max-width: 940px) {
+  #inputs span {
+    display: none;
+  }
+  #inputs {
+    padding: 0 10px;
+  }
+  .modes {
+    margin-left: 0;
+  }
+}
+@media (max-width: 640px) {
+  nav {
+    gap: 6px;
+    width: 94%;
+  }
+  #instrument {
+    padding: 6px;
+    font-size: 12px;
+    min-width: 88px;
+    max-width: 108px;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .brandGroup {
+    gap: 5px;
+  }
+  #inputs span {
+    font-size: 11px;
+  }
+  .tools a span {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  #inputs span {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  #track {
+    max-width: 88px;
+  }
+}
+#vocalView {
+  position: absolute;
+  inset: 19% 20% 6% 7%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #0e1123ed;
+  border: 1px solid #d8beff3a;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 16px 70px #090a2299;
+}
+.voiceHead,
+.voiceFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 20px;
+  background: #1b1d34;
+}
+.voiceHead small {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--mint);
+}
+.voiceHead b {
+  display: block;
+  font: 700 21px Space;
+}
+.voiceHead label,
+.voiceFoot {
+  font-size: 13px;
+  color: #dcd7fb;
+}
+.voiceHead input {
+  accent-color: var(--mint);
+}
+#singRoll {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  display: block;
+}
+#voiceInput {
+  padding: 0 14px;
+  background: #313051;
+  border: 1px solid #8175a3;
+  border-radius: 12px;
+  color: var(--mint);
+  font-size: 13px;
+}
+#response {
+  z-index: 5;
+}
+#drill {
+  z-index: 6;
+}
+body[data-part='vocals'] #response {
+  top: 12%;
+  font-size: 14px;
+}
+@media (max-width: 800px) {
+  #vocalView {
+    inset: 26% 3% 3%;
+  }
+  body[data-part='vocals'] #progressPanel {
+    top: 14%;
+    right: 4%;
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  body[data-part='vocals'] #progressPanel strong {
+    font-size: 20px;
+  }
+  body[data-part='vocals'] #record {
+    display: none;
+  }
+  body[data-part='vocals'] #response {
+    top: 20%;
+  }
+  .voiceHead,
+  .voiceFoot {
+    padding: 10px;
+  }
+  .voiceHead b {
+    font-size: 14px;
+  }
+  .voiceHead label,
+  .voiceFoot,
+  #voiceInput {
+    font-size: 11px;
+  }
+  #voiceInput {
+    padding: 0 7px;
+  }
+}

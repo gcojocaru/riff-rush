@@ -41,7 +41,7 @@ function historyKey(id) {
   return 'rush:sections:1:' + fingerprint + ':' + chart.length
 }
 function sectionHistory(id, baseCount) {
-  if (id === currentSong.id && chartRef === notes) return { saved: records, count: parts.length }
+  if (id === partKey && chartRef === notes) return { saved: records, count: parts.length }
   let saved = [],
     ranges = []
   try {
@@ -64,20 +64,21 @@ function readParts() {
     const begin = notes[first].t,
       end = notes[next - 1].t
     const from = begin - Math.min(0.65, (begin - (notes[first - 1]?.t ?? 0)) * 0.5)
-    const to = Math.min(
+    let to = Math.min(
       audio.duration,
       end + Math.min(0.55, ((notes[next]?.t ?? audio.duration) - end) * 0.55),
     )
+    if (instrument === 'vocals') to = Math.min(audio.duration, end + (notes[next - 1].length || 0.15))
     parts.push({ first, next, name, from, to })
   }
-  progressKey = historyKey(currentSong.id)
+  progressKey = historyKey(partKey)
   records = []
   persisted = !currentSong.temporary
   if (!persisted) return
   try {
     const saved = JSON.parse(localStorage.getItem(progressKey))
     if (Array.isArray(saved)) records = saved
-    const ranges = JSON.parse(localStorage.getItem('rush:ranges:' + currentSong.id))
+    const ranges = JSON.parse(localStorage.getItem('rush:ranges:' + partKey))
     if (Array.isArray(ranges)) parts.push(...ranges)
   } catch {
     persisted = false
@@ -86,9 +87,10 @@ function readParts() {
 function saveRanges() {
   if (currentSong.temporary) return
   try {
-    localStorage.setItem('rush:ranges:' + currentSong.id, JSON.stringify(parts.filter((p) => p.custom)))
+    localStorage.setItem('rush:ranges:' + partKey, JSON.stringify(parts.filter((p) => p.custom)))
     localStorage.setItem(progressKey, JSON.stringify(records))
     persisted = true
+    updatePilotProgress()
   } catch {
     persisted = false
   }
@@ -176,6 +178,11 @@ function finishPart() {
     best: Math.max(old.best || 0, accuracy),
     streak: Math.max(old.streak || 0, longest),
     last: accuracy,
+    input: inputSummary(),
+    byInput: {
+      ...old.byInput,
+      [inputSummary()]: Math.max(old.byInput?.[inputSummary()] || 0, accuracy),
+    },
   }
   saveRanges()
   const last = $('tempo').options.length - 1
@@ -214,13 +221,20 @@ function finishPart() {
     count +
     ' right on the first try. ' +
     (trouble.length ? 'Revisit ' + trouble.join(', ') + '.' : 'Clean pass!') +
+    (inputSummary() ? ' ' + inputSummary() + '.' : '') +
     (persisted ? '' : ' Progress is only available during this lesson.')
   $('partNext').hidden = id === parts.length - 1
   $('partResult').showModal()
 }
-function openParts() {
+function openParts(historyOnly = false) {
   run(false)
   readParts()
+  $('sectionsTitle').textContent = partNames[instrument] + (historyOnly ? ' progress' : ' sections')
+  $('sections').querySelector('.lessonOptions').hidden = historyOnly
+  $('customPart').hidden = historyOnly
+  $('sections').querySelector('.kicker').textContent = historyOnly
+    ? 'Best performance · ' + best + ' points'
+    : 'Learn · Practice history'
   $('partSpeed').value = mode === 'learn' ? $('tempo').value : '.5'
   const done = records.filter((r) => r?.best >= 90).length
   summaryCells($('sectionTotals'), [
@@ -262,6 +276,12 @@ function openParts() {
       const detail = document.createElement('small')
       detail.textContent = record.attempts + '× · ' + record.streak + ' streak'
       grade.append(detail)
+      for (const [source, value] of Object.entries(record.byInput || {})) {
+        if (!source) continue
+        const line = document.createElement('small')
+        line.textContent = source.replace('Played with ', '') + ' · ' + value + '%'
+        grade.append(line)
+      }
     }
     row.onclick = () => startPart(id)
     if (!part.custom) $('sectionList').append(row)
@@ -289,7 +309,7 @@ function openParts() {
   $('historyHint').textContent =
     'Master a section with 90% correct on the first try. Repeat raises speed after two clean passes. ' +
     (persisted
-      ? 'Bests from guitar and key practice are saved in this browser.'
+      ? 'Progress for this part is saved in this browser.'
       : 'Progress is only available during this lesson.')
   if (!$('sections').open) $('sections').showModal()
   $('sectionList').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
@@ -297,7 +317,7 @@ function openParts() {
 function setupSections() {
   $('rangeForm').onsubmit = createRange
   $('partSpeed').innerHTML = $('tempo').innerHTML
-  $('sectionsBtn').onclick = openParts
+  $('sectionsBtn').onclick = () => openParts()
   $('partAgain').onclick = () => startPart(lastPart)
   $('partNext').onclick = () => startPart(lastPart + 1)
   $('partMenu').onclick = () => {

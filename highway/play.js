@@ -5,7 +5,10 @@ const icon = (name) =>
   name +
   '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((e) => (e.outerHTML = icon(e.dataset.i)))
-const strings = [40, 45, 50, 55, 59, 64]
+let instrument = 'guitar',
+  activePart,
+  partKey = 'builtin'
+let strings = [40, 45, 50, 55, 59, 64]
 const nameOf = (n) => 'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[n % 12] + (Math.floor(n / 12) - 1)
 const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 const road = createRoad($('road'), $('view'), $('pads'))
@@ -37,8 +40,18 @@ let feedbackUntil = 0,
   selectedTrack = '',
   frameKey = ''
 const tracks = new Map()
-let taps = null
-const targetName = (note) => (note.chord ? note.chord.map((n) => nameOf(n.n)).join(' ') : nameOf(note.n))
+let taps = null,
+  inputSince = 0
+const playedWith = new Set()
+function inputSummary() {
+  return playedWith.size ? 'Played with ' + Array.from(playedWith).join(' + ') : ''
+}
+const targetName = (note) =>
+  isMidiPart()
+    ? bandMidi.label(note)
+    : note.chord
+      ? note.chord.map((n) => nameOf(n.n)).join(' ')
+      : nameOf(note.n)
 try {
   best = Number(localStorage.getItem('rushPerformance')) || 0
 } catch {}
@@ -65,6 +78,7 @@ function stats() {
         : 'Auto play'
 }
 function reset() {
+  playedWith.clear()
   points = streak = longest = hits = total = 0
   missed = []
   ended = false
@@ -90,17 +104,21 @@ function describe() {
   if (cacheKey === key) return
   cacheKey = key
   sectionHUD()
+  if (!isStringPart()) {
+    stats()
+    return
+  }
   placement(n)
   if ($('fingers').open) showNeck(n)
   $('handPrev').disabled = $('handNext').disabled = mode === 'perform'
   $('handPlay').textContent = running ? 'Pause' : 'Play'
   $('handHit').hidden = !!stream || mode === 'watch' || !running || !n
-  if (n) $('handHit').textContent = 'Play string ' + (6 - n.lane)
+  if (n) $('handHit').textContent = 'Play string ' + (strings.length - n.lane)
   $('cue').textContent = holding ? 'Play now' : mode === 'watch' ? 'Follow' : 'Target note'
   $('pitchName').textContent = n ? nameOf(n.n) : '–'
   $('pitchName').style.color = n ? colors[n.lane] : '#fff'
   $('finger').textContent = n
-    ? 'String ' + (6 - n.lane) + ' · ' + (n.fret ? 'Fret ' + n.fret : 'Open')
+    ? 'String ' + (strings.length - n.lane) + ' · ' + (n.fret ? 'Fret ' + n.fret : 'Open')
     : 'End of tab'
   $('course').textContent = n ? [fingers[fingering(n)], n.technique].filter(Boolean).join(' · ') : ''
   $('targetPanel').classList.toggle('chord', !!n?.chord)
@@ -108,11 +126,13 @@ function describe() {
     $('cue').textContent = holding ? 'Strum now' : 'Chord'
     $('pitchName').textContent = 'Strum'
     $('finger').textContent = targetName(n)
-    $('course').textContent = 'Strings ' + n.chord.map((v) => 6 - v.lane).join(' · ')
+    $('course').textContent = 'Strings ' + n.chord.map((v) => strings.length - v.lane).join(' · ')
     $('handHit').hidden = true
   }
   $('handHint').textContent = n?.chord
-    ? n.chord.map((v) => 'S' + (6 - v.lane) + ' · ' + (v.fret ? 'fret ' + v.fret : 'open')).join('  /  ')
+    ? n.chord
+        .map((v) => 'S' + (strings.length - v.lane) + ' · ' + (v.fret ? 'fret ' + v.fret : 'open'))
+        .join('  /  ')
     : n
       ? nameOf(n.n) + ' · ' + $('finger').textContent + ' · ' + $('course').textContent
       : 'End of tab'
@@ -127,14 +147,14 @@ function describe() {
             ? stream
               ? 'Strum the lit strings, then mute'
               : 'Tap all lit strings together'
-            : 'Play ' + nameOf(n.n) + (stream ? ' on your guitar' : ' or tap the glowing string')
+            : 'Play ' + nameOf(n.n) + (stream ? ' on your ' + instrument : ' or tap the glowing string')
           : !running
             ? mode === 'learn'
               ? 'Press play · The song waits for each note'
               : 'Press play · Hit the notes on time'
             : stream
-              ? 'Listening to guitar · Mute between repeated notes'
-              : 'Tap the strings or use A S D F G H'
+              ? 'Listening to ' + instrument + ' · Mute between repeated notes'
+              : 'Tap the strings or use ' + keys.split('').join(' ')
   $('pads')
     .querySelectorAll('button')
     .forEach((b) => (b.disabled = mode === 'watch' || !!stream))
@@ -144,7 +164,17 @@ function speed() {
   audio.defaultPlaybackRate = audio.playbackRate = Number($('tempo').value)
 }
 function run(on) {
+  if (on && instrument === 'vocals' && mode !== 'watch' && !stream) {
+    say('Connect a mic to sing, or choose Watch', '#ffcc92', 3000)
+    if (!document.querySelector('dialog[open]')) $('setup').showModal()
+    on = false
+  }
+  if (on && !running) inputSince = performance.now()
   running = on && ready
+  if (!running) {
+    taps = null
+    window.bandMidi?.reset()
+  }
   $('toggle').innerHTML = icon(running ? 'pause' : 'play')
   $('toggle').setAttribute('aria-label', running ? 'Pause' : 'Play')
   if (running && !holding)
@@ -157,6 +187,7 @@ function run(on) {
   else audio.pause()
 }
 function seek(t, clear = true) {
+  inputSince = performance.now()
   if (clear) reset()
   if (clear) faults = 0
   ended = false
@@ -164,6 +195,8 @@ function seek(t, clear = true) {
   prior = latched = null
   taps = null
   guitarTools.resetAttack()
+  window.bandVoice?.reset()
+  window.bandMidi?.reset()
   pendingTime = Math.max(0, Math.min(t, Number($('scrub').max)))
   if (ready) audio.currentTime = pendingTime
   index = notes.findIndex((n) => n.t >= pendingTime - 0.005)
@@ -202,6 +235,7 @@ function setMode(m) {
   else seek(ready ? audio.currentTime : pendingTime)
 }
 function controls(active) {
+  $('instrument').disabled = !active || $('instrument').options.length < 2
   for (const id of ['toggle', 'restart', 'track', 'coach', 'openScore', 'sectionsBtn'])
     $(id).disabled = !active
   for (const id of ['tempo', 'cycle', 'prev', 'next', 'scrub'])
@@ -244,6 +278,7 @@ async function changeAudio() {
   }
 }
 function finish() {
+  if (instrument === 'vocals' && mode !== 'watch') bandVoice.advance(audio.duration, true)
   if (lesson && index >= lesson.next) return finishPart()
   if (drill) {
     if (index >= drill.next && evaluatePass()) return
@@ -262,6 +297,7 @@ function finish() {
       if (!currentSong.temporary) localStorage.setItem(scoreKey, String(points))
     } catch {}
   }
+  updatePilotProgress()
   $('summary').textContent =
     mode === 'perform'
       ? points + ' points'
@@ -280,6 +316,7 @@ function finish() {
         (mode === 'perform'
           ? '\n' + Math.round((100 * hits) / Math.max(1, total)) + '% accuracy · Best ' + best
           : '')
+  if (playedWith.size) $('details').textContent += '\n' + inputSummary()
   $('review').hidden = !missed.length
   $('fingers').close()
   $('results').showModal()
@@ -305,9 +342,10 @@ $('review').onclick = () => {
   practiceAt(position)
 }
 function wrong(n, message) {
+  if (instrument === 'vocals') playedWith.add('microphone')
   streak = 0
   if (lesson) lesson.errors.add(index)
-  if (mode === 'learn' && !lesson) {
+  if (mode === 'learn' && !lesson && instrument !== 'vocals') {
     drillError()
     if (!drill && $('adaptive').checked && faults >= 2) {
       practiceAt(Math.max(0, index - 2))
@@ -317,6 +355,12 @@ function wrong(n, message) {
   }
   say(message, '#ffc2be')
   if (mode === 'perform') {
+    if (instrument === 'drums' && taps?.note === n && n.chord && taps.lanes.size) {
+      // Give credit for each pad that arrived, even if the simultaneous group was incomplete.
+      points += Math.round(taps.padPoints / n.chord.length)
+      say(taps.lanes.size + ' / ' + n.chord.length + ' pads', '#ffda94')
+    }
+    taps = null
     missed.push(n.t)
     total++
     index++
@@ -329,12 +373,13 @@ function input(value, fromGuitar = false, chordError = null) {
   if (!ready || !running || mode === 'watch' || !notes[index] || (!fromGuitar && stream)) return
   const note = notes[index],
     offset = fromGuitar ? Number($('delay').value) : 0
-  const delta = ((audio.currentTime - note.t) * 1000) / audio.playbackRate - offset
+  const delta = timingDelta(note, offset)
   if (!holding && Math.abs(delta) > 165) {
     if (delta < 0) say('Too early', '#ffcc92', 420)
     else if (mode === 'perform') say('Late', '#ffcc92', 420)
     return
   }
+  playedWith.add(fromGuitar ? 'audio input' : 'manual controls')
   if (note.chord) {
     if (fromGuitar) {
       if (chordError === null) return
@@ -347,7 +392,7 @@ function input(value, fromGuitar = false, chordError = null) {
       if (taps?.note !== note || now - taps.start > 230) taps = { note, start: now, lanes: new Set() }
       if (!note.chord.some((n) => n.lane === value)) {
         taps = null
-        wrong(note, 'Try strings ' + note.chord.map((n) => 6 - n.lane).join(' · '))
+        wrong(note, 'Try strings ' + note.chord.map((n) => strings.length - n.lane).join(' · '))
         return
       }
       taps.lanes.add(value)
@@ -359,23 +404,35 @@ function input(value, fromGuitar = false, chordError = null) {
       note,
       fromGuitar
         ? 'Heard ' + nameOf(value) + ' · Try ' + nameOf(note.n)
-        : 'Try string ' + (6 - note.lane),
+        : 'Try string ' + (strings.length - note.lane),
     )
     return
   }
-  const exact = Math.abs(delta) < 65
+  matched(note, delta)
+}
+function matched(note, delta, vocalQuality, padScore) {
+  const exact = vocalQuality == null ? Math.abs(delta) < 65 : vocalQuality >= 0.8
+  if (vocalQuality != null) playedWith.add('microphone')
   faults = 0
   streak++
   longest = Math.max(streak, longest)
-  points += exact ? 100 : 60
+  points += padScore ?? (exact ? 100 : 60)
   hits++
   total++
   say(
-    mode === 'learn' || exact ? 'Perfect' : delta < 0 ? 'Early' : 'Late',
+    vocalQuality != null
+      ? exact
+        ? 'In tune'
+        : 'Good · Hold longer'
+      : mode === 'learn' || exact
+        ? 'Perfect'
+        : delta < 0
+          ? 'Early'
+          : 'Late',
     exact || mode === 'learn' ? '#66f5cf' : '#ffda94',
     460,
   )
-  for (const n of note.chord || [note]) road.burst(n.lane)
+  if (isStringPart()) for (const n of note.chord || [note]) road.burst(n.lane)
   index++
   if (mode === 'learn' && notes[index]?.t === note.t) {
     audio.pause()
@@ -391,8 +448,9 @@ function input(value, fromGuitar = false, chordError = null) {
 }
 function listen() {
   analyser.getFloatTimeDomainData(buffer)
+  if (instrument === 'vocals') return bandVoice.listen(buffer, ac.sampleRate)
   if (guitarTools.process()) return
-  const p = pitch(buffer, ac.sampleRate, guitarTools.gate)
+  const p = pitch(buffer, ac.sampleRate, guitarTools.gate, instrument === 'bass' ? 35 : 70)
   if (p === null || !Number.isFinite(p)) {
     prior = latched = null
     $('tuner').textContent = 'Pick a string'
@@ -424,10 +482,11 @@ function advance() {
     seek(loop.start, false)
     return
   }
+  if (instrument === 'vocals' && mode !== 'watch') return bandVoice.advance(t)
   while (notes[index]) {
     const n = notes[index]
     if (mode === 'perform') {
-      if (t < n.t + 0.165 + (stream ? Number($('delay').value) / 1000 : 0)) break
+      if (timingDelta(n, stream || isMidiPart() ? Number($('delay').value) : 0) <= 165) break
       wrong(n, 'Miss · ' + targetName(n))
     } else if (t >= n.t) {
       if (mode === 'learn') {
@@ -436,7 +495,7 @@ function advance() {
         audio.currentTime = n.t
         break
       }
-      for (const member of n.chord || [n]) road.burst(member.lane)
+      if (isStringPart()) for (const member of n.chord || [n]) road.burst(member.lane)
       index++
     } else break
   }
@@ -502,6 +561,7 @@ for (const [button, id] of [
 ])
   $(button).onclick = () => {
     run(false)
+    if (id === 'setup' && isMidiPart()) return bandMidi.setup()
     $(id).showModal()
   }
 for (const b of document.querySelectorAll('[data-mode]'))
@@ -509,24 +569,27 @@ for (const b of document.querySelectorAll('[data-mode]'))
     if (mode !== b.dataset.mode) setMode(b.dataset.mode)
     b.blur()
   }
-keys.split('').forEach((letter, lane) => {
-  const b = document.createElement('button')
-  b.innerHTML = '<span>' + letter + '</span>'
-  b.setAttribute('aria-label', 'String ' + (6 - lane) + ' · ' + letter)
-  b.onpointerdown = (e) => {
-    e.preventDefault()
-    input(lane)
-  }
-  b.onclick = (e) => {
-    if (e.detail === 0) input(lane)
-  }
-  $('pads').append(b)
-})
+function configurePads() {
+  $('pads').replaceChildren()
+  keys.split('').forEach((letter, lane) => {
+    const b = document.createElement('button')
+    b.innerHTML = '<span>' + letter + '</span>'
+    b.setAttribute('aria-label', 'String ' + (strings.length - lane) + ' · ' + letter)
+    b.onpointerdown = (e) => {
+      e.preventDefault()
+      input(lane)
+    }
+    b.onclick = (e) => {
+      if (e.detail === 0) input(lane)
+    }
+    $('pads').append(b)
+  })
+}
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return
   if (e.target.matches('select') || (e.target.matches('input') && e.code !== 'Space')) return
   const lane = keys.indexOf(e.key.toUpperCase())
-  if (lane !== -1) {
+  if (isStringPart() && lane !== -1) {
     input(lane)
     return
   }
@@ -586,20 +649,17 @@ function frame(now) {
   const t = ready ? audio.currentTime : pendingTime
   describe()
   timeline(t)
-  road.draw(t, notes, index, now, running)
+  if (isStringPart()) road.draw(t, notes, index, now, running)
+  else if (isMidiPart()) bandMidi.draw(t, notes, index, now, running)
+  else bandVoice.draw(t, notes, index, now, running)
   requestAnimationFrame(frame)
 }
 setupSections()
 controls(false)
-fetch('tab.json')
-  .then((r) => r.json())
-  .then((tab) => {
-    notes = tab.map(([t, n]) => {
-      const lane = strings.findLastIndex((s) => s <= n)
-      return { t, n, lane, fret: n - strings[lane] }
-    })
-    pendingTime = notes[0].t - 0.28
-    return changeAudio()
+document.addEventListener('DOMContentLoaded', () => {
+  requestAnimationFrame(frame)
+  startBand().catch((error) => {
+    console.error(error)
+    say('Could not load this lesson · Reload to retry', '#fff', Infinity)
   })
-  .catch(() => say('Tab unavailable · Reload to retry', '#fff', Infinity))
-document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(frame))
+})

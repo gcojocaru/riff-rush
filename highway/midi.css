@@ -1,0 +1,439 @@
+#band-midi {
+  --instrument-accent: #82f2e3;
+  position: absolute;
+  inset: clamp(96px, 17%, 155px) 19% clamp(13px, 5%, 37px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  isolation: isolate;
+  min-width: 0;
+  color: #f2f1ff;
+  background: #101426;
+  border: 1px solid #c5bdf332;
+  border-radius: 19px;
+  box-shadow: 0 18px 55px #05061199;
+}
+
+#band-midi[hidden],
+#band-midi [hidden],
+#band-midi-setup [hidden] {
+  display: none;
+}
+
+#band-midi[data-instrument='drums'] {
+  --instrument-accent: #ffc88a;
+}
+
+.band-midi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 51px;
+  gap: 12px;
+  padding: 8px 13px;
+  border-bottom: 1px solid #cbc8f026;
+  background: #191c32;
+  border-radius: 18px 18px 0 0;
+}
+
+.band-midi-now {
+  min-width: 0;
+}
+
+.band-midi-now h2 {
+  font:
+    750 17px/1.2 Space,
+    sans-serif;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: #f3f2ff;
+}
+
+.band-midi-now p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 3px 0 0;
+  color: var(--instrument-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.band-midi-range {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #e5e4f9;
+}
+
+.band-midi-range button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  background: #272a42;
+  border: 1px solid #cfcaef20;
+  border-radius: 8px;
+  font-weight: 800;
+}
+
+.band-midi-range button[aria-pressed='true'] {
+  color: var(--instrument-accent);
+  border-color: #82f2e355;
+}
+
+.band-midi-range button:disabled {
+  cursor: default;
+}
+
+.band-midi-range output {
+  min-width: 57px;
+  text-align: center;
+  white-space: nowrap;
+  font:
+    700 12px Space,
+    sans-serif;
+}
+
+.band-midi-roll {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(0deg, #18243a, #100f24 90%);
+}
+
+.band-midi-pads {
+  position: relative;
+  min-width: 0;
+  height: clamp(66px, 14vh, 119px);
+  touch-action: none;
+  border-radius: 0 0 17px 17px;
+}
+
+.band-midi-pads button {
+  font:
+    750 12px/1.1 Manrope,
+    sans-serif;
+  gap: 3px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: none;
+  transition: background-color 80ms;
+}
+
+.band-midi-pads button:focus-visible {
+  outline-offset: -3px;
+  z-index: 3;
+}
+
+.band-midi-pads span {
+  font-size: clamp(8px, 1.08vw, 13px);
+}
+
+.band-midi-pads kbd {
+  font:
+    800 10px/1.05 Space,
+    sans-serif;
+}
+
+#band-midi[data-instrument='keyboard'] .band-midi-pad {
+  --key-surface: #e9e8f6;
+  position: absolute;
+  top: 0;
+  left: var(--key-x);
+  width: var(--key-width);
+  height: 100%;
+  justify-content: flex-end;
+  padding: 0 1px 10px;
+  background: linear-gradient(#c7cadf, #f2f1fa 72%);
+  color: #24243e;
+  border: 1px solid #303347;
+  border-top: 0;
+  border-bottom: 4px solid #9095b0;
+  border-radius: 0 0 7px 7px;
+  white-space: nowrap;
+}
+
+#band-midi[data-instrument='keyboard'] .is-black {
+  --key-surface: #303253;
+  z-index: 1;
+  height: 62%;
+  padding-bottom: 5px;
+  background: linear-gradient(#16172e, #333658);
+  color: #efedff;
+  border-color: #18182b;
+  border-bottom-color: #101121;
+}
+
+#band-midi[data-instrument='keyboard'] .band-midi-pad:hover {
+  background: var(--key-surface);
+}
+
+#band-midi[data-instrument='keyboard'] .is-target {
+  background: #b0f2e7;
+  color: #101e31;
+  border-bottom-color: #45a995;
+}
+
+#band-midi[data-instrument='keyboard'] .is-black.is-target {
+  background: #9986e7;
+  border-bottom-color: #584ba3;
+}
+
+#band-midi[data-instrument='keyboard'] .is-pressed {
+  background: #62e6c9;
+  color: #10253a;
+  border-bottom-color: #319785;
+  box-shadow: inset 0 0 13px #e4fffb;
+}
+
+#band-midi[data-instrument='keyboard'] .is-flashed:not(.is-pressed) {
+  box-shadow: inset 0 0 0 2px #62e6c9;
+}
+
+#band-midi[data-instrument='drums'] .band-midi-pads {
+  display: grid;
+  height: auto;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-auto-rows: minmax(54px, clamp(54px, 12vh, 106px));
+  gap: 3px;
+  padding: 4px;
+}
+
+#band-midi[data-instrument='drums'] .band-midi-pad {
+  justify-content: center;
+  min-width: 0;
+  padding: 1px;
+  background: #191c31;
+  border: 1px solid color-mix(in srgb, var(--pad-color) 29%, #292b3e);
+  border-radius: 9px;
+  color: #f2edf8;
+  white-space: normal;
+  text-align: center;
+}
+
+#band-midi[data-instrument='drums'] .band-midi-pad kbd {
+  color: var(--pad-color);
+}
+
+.band-midi-pad-face {
+  flex-shrink: 0;
+  display: block;
+  height: clamp(13px, 3.3vw, 38px);
+  aspect-ratio: 1.4;
+  border: 2px solid var(--pad-color);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px #0d1024b3;
+  background: color-mix(in srgb, var(--pad-color) 24%, #262843);
+}
+
+[data-shape='hat'] .band-midi-pad-face,
+[data-shape='cymbal'] .band-midi-pad-face {
+  height: clamp(8px, 1.6vw, 17px);
+  aspect-ratio: 2.8;
+  margin: 4px 0;
+  border-width: 1px;
+}
+
+[data-shape='kick'] .band-midi-pad-face {
+  aspect-ratio: 1;
+  outline: 1px solid color-mix(in srgb, var(--pad-color) 44%, transparent);
+  outline-offset: 2px;
+}
+
+#band-midi[data-instrument='drums'] .band-midi-pad:hover,
+#band-midi[data-instrument='drums'] .is-target {
+  border-color: var(--pad-color);
+  background: color-mix(in srgb, var(--pad-color) 25%, #202138);
+}
+
+#band-midi[data-instrument='drums'] .is-flashed {
+  color: #121626;
+  background: var(--pad-color);
+  box-shadow: 0 0 12px rgb(242 230 255 / var(--strike-strength, 0.7));
+}
+
+#band-midi[data-instrument='drums'] .is-flashed kbd {
+  color: #171a30;
+}
+
+#stage[data-midi-instrument] #response {
+  z-index: 2;
+  top: calc(clamp(96px, 17%, 155px) + 60px);
+}
+
+#band-midi-setup h2 {
+  margin: 0 0 16px;
+  font:
+    750 23px Space,
+    sans-serif;
+}
+
+.band-midi-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.band-midi-device label {
+  flex: 1 0 100%;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+#band-midi-port {
+  flex: 1;
+  min-width: 105px;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 0 5px;
+  color: #f2f0ff;
+  background: #0d1120;
+  border: 1px solid #454b66;
+  border-radius: 8px;
+}
+
+#band-midi-setup .band-midi-status {
+  min-height: 36px;
+  margin: 10px 0 0;
+  color: #d7ddf4;
+  font-size: 13px;
+}
+
+.band-midi-map {
+  margin: 12px 0 0;
+  border-top: 1px solid #caccf133;
+  padding: 14px 0 0;
+}
+
+.band-midi-map h3,
+.band-midi-map p {
+  margin: 0 0 4px;
+}
+
+.band-midi-mappings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.band-midi-mappings button {
+  color: #f0effa;
+  min-width: 0;
+  padding: 5px 2px;
+  border: 1px solid #4c4c65;
+  border-radius: 7px;
+  background: #242741;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.band-midi-mappings button[aria-pressed='true'] {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+
+.band-midi-mappings small {
+  display: block;
+  color: #c9cbe4;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.band-midi-defaults {
+  font-size: 13px;
+  color: var(--mint);
+}
+
+@media (max-width: 800px) {
+  #band-midi {
+    left: 5%;
+    right: 5%;
+    top: clamp(105px, 27%, 169px);
+  }
+
+  #stage[data-midi-instrument] #progressPanel {
+    top: 58px;
+    right: 4%;
+    width: auto;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  #stage[data-midi-instrument] #progressPanel strong {
+    font-size: 21px;
+  }
+
+  #stage[data-midi-instrument] #progressPanel #record {
+    display: none;
+  }
+
+  #stage[data-midi-instrument] #response {
+    top: calc(clamp(105px, 27%, 169px) + 57px);
+  }
+}
+
+@media (max-width: 480px) {
+  #band-midi {
+    left: 3%;
+    right: 3%;
+    bottom: 12px;
+  }
+
+  #band-midi[data-instrument='drums'] .band-midi-pads {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(38px, 1fr);
+  }
+
+  #band-midi[data-instrument='drums'] .band-midi-pad {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 5px;
+    gap: 3px;
+  }
+
+  #band-midi[data-instrument='drums'] .band-midi-pad span {
+    font-size: 10px;
+  }
+
+  #band-midi[data-instrument='drums'] .band-midi-pad kbd {
+    margin-left: auto;
+  }
+
+  #band-midi[data-instrument='drums'] .band-midi-pad-face {
+    width: 12px;
+    height: 9px;
+    border-width: 1px;
+    margin: 0;
+  }
+
+  .band-midi-head {
+    min-height: 48px;
+    padding: 4px 7px;
+    gap: 5px;
+  }
+
+  .band-midi-range button {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  #band-midi-setup {
+    padding: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band-midi-pads button {
+    transition: none;
+  }
+}

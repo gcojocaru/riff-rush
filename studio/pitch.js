@@ -1,8 +1,23 @@
-function pitch(samples, rate, threshold = Math.sqrt(0.000012)) {
+function pitch(samples, rate, threshold = Math.sqrt(0.000012), minHz = 70) {
   let power = 0
   for (const v of samples) power += v * v
   if (power / samples.length < threshold * threshold) return null
-  const limit = Math.min(samples.length >> 1, Math.ceil(rate / 70)),
+  // Bass needs longer lags. Average adjacent samples to keep YIN's quadratic
+  // work bounded, and take the most recent two periods to limit input delay.
+  if (minHz < 70) {
+    const stride = Math.max(1, Math.floor(rate / 8000))
+    rate /= stride
+    const length = Math.min(Math.floor(samples.length / stride), 2 * Math.ceil(rate / minHz))
+    const reduced = new Float32Array(length)
+    let cursor = samples.length - length * stride
+    for (let i = 0; i < length; i++) {
+      let sum = 0
+      for (let j = 0; j < stride; j++) sum += samples[cursor++]
+      reduced[i] = sum / stride
+    }
+    samples = reduced
+  }
+  const limit = Math.min(samples.length >> 1, Math.ceil(rate / minHz)),
     d = new Float32Array(limit + 1)
   let sum = 0
   for (let lag = 1; lag <= limit; lag++) {

@@ -6,22 +6,29 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="studio/practice.css" />
   <link rel="stylesheet" href="highway/highway.css" />
+  <link rel="stylesheet" href="highway/midi.css" />
+  <link rel="stylesheet" href="highway/band.css" />
   <body>
     <header>
       <nav>
-        <a href="./" class="brand" aria-label="Riff Rush game"
-          ><svg viewBox="0 0 40 40">
-            <path d="M3 8Q5 1 20 2T37 8Q41 17 24 36Q20 40 16 36Q-1 17 3 8Z" fill="currentColor" />
-            <path d="M22 5 10 21h9l-2 11 13-17h-9Z" fill="#0d101b" /></svg
-          >RIFF<em>RUSH</em></a
-        >
+        <div class="brandGroup">
+          <a href="index.html" class="brand" aria-label="Riff Rush game"
+            ><svg viewBox="0 0 40 40">
+              <path d="M3 8Q5 1 20 2T37 8Q41 17 24 36Q20 40 16 36Q-1 17 3 8Z" fill="currentColor" />
+              <path d="M22 5 10 21h9l-2 11 13-17h-9Z" fill="#0d101b" /></svg
+            ><span>RIFF<em>RUSH</em></span></a
+          >
+          <select id="instrument" aria-label="Instrument part" disabled>
+            <option>Guitar</option>
+          </select>
+        </div>
         <div class="modes" aria-label="Play mode">
           <button data-mode="watch"><i data-i="headphones"></i>Watch</button>
           <button data-mode="learn" aria-pressed="true"><i data-i="book-open"></i>Learn</button>
           <button data-mode="perform"><i data-i="zap"></i>Perform</button>
         </div>
         <div class="tools">
-          <a href="learn.html" title="Practice studio" aria-label="Practice studio"
+          <a href="studio.html" title="Virtual Band" aria-label="Virtual Band"
             ><i data-i="list-music"></i><span>Studio</span></a
           >
           <button class="outline" id="inputs"><i data-i="plug"></i><span>Connect guitar</span></button>
@@ -167,7 +174,7 @@
       <form method="dialog">
         <button aria-label="Close"><i data-i="x"></i></button>
       </form>
-      <h2>Guitar input</h2>
+      <h2 id="inputTitle">Guitar input</h2>
       <p id="help">
         Choose your guitar input and wear headphones. Connect to tune, calibrate, or check a chord. Audio
         stays on this device.
@@ -378,6 +385,21 @@
       </form>
       <h2>Play the highway</h2>
       <p>
+        Change instruments in the top bar. Watch follows the music. Learn waits for your input on
+        strings, keys and drums. Perform scores in real time. Settings adjust delay for the current
+        instrument.
+      </p>
+      <p>
+        Guitar and bass accept an audio interface or microphone. Keyboard and drums accept MIDI, touch or
+        the keys on screen. Singing needs a microphone for scoring. Wear headphones to keep the backing
+        out of your input.
+      </p>
+      <p>
+        All five Wamintirile charts are estimates. Keyboard follows the guitar melody because the
+        isolated piano is very quiet. Use Guitar guide to hear that part. The drums lesson simplifies the
+        beat to kick, snare and hi-hat.
+      </p>
+      <p>
         Sections saves your best first-try accuracy and streak on this device. In repeat mode, two clean
         passes increase the speed. Stepping through notes or seeking exits section practice. Tap the hand
         to explore a 3D fretboard. Drag to turn it or hide the fingers to see the strings.
@@ -404,8 +426,8 @@
       </p>
       <p>
         Connect your guitar for pitch detection. Use headphones and mute between repeated notes. With no
-        input connected, tap a lane or use A S D F G H to practice string timing. Space plays or pauses.
-        Arrow keys step through notes.
+        input connected, tap a lane or use A S D F G H for guitar or A S D F for bass. Space plays or
+        pauses. Arrow keys step through notes.
       </p>
       <p>
         For Wamintirile, choose Guitar only for the isolated part, No guitar for backing, or Mixer to
@@ -426,11 +448,11 @@
       </p>
       <p>
         <label
-          >Guitar input delay <output id="delayText"></output
+          >Input delay <output id="delayText"></output
           ><input type="range" min="0" max="300" step="5" value="75" id="delay"
         /></label>
       </p>
-      <p>Increase the delay if on-time notes register late. This applies only to your guitar input.</p>
+      <p>Increase the delay if on-time notes register late. Each instrument keeps its own setting.</p>
       <label
         ><input type="checkbox" id="adaptive" /> Start smart practice after two mistakes on one note in
         Learn</label
@@ -458,5 +480,8 @@
     <script src="highway/mixer.js"></script>
     <script src="highway/guitar.js"></script>
     <script src="studio/input.js"></script>
+    <script src="highway/midi.js"></script>
+    <script src="highway/voice.js"></script>
+    <script src="highway/band.js"></script>
   </body>
 </html>

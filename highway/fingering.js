@@ -15,7 +15,9 @@ function handGuide(el) {
     since = 0,
     raf,
     active,
+    names,
     base
+  const stringY = (lane) => 173 - (130 * lane) / (names.length - 1)
   function line(a, b, color, weight) {
     c.strokeStyle = color
     c.lineWidth = weight
@@ -84,11 +86,11 @@ function handGuide(el) {
         if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(base + i)) oval(x + 40, 108, 5, 5, '#a48f8e')
       }
     }
-    for (let lane = 0; lane < 6; lane++) {
-      const y = 43 + (5 - lane) * 26,
+    for (let lane = 0; lane < names.length; lane++) {
+      const y = stringY(lane),
         color = lane === n.lane ? accent : '#bcb3b9'
-      label(openNames[lane], 19, y, color, 19)
-      line([43, y], [402, y], color, 1.7 + (5 - lane) * 0.5)
+      label(names[lane], 19, y, color, 19)
+      line([43, y], [402, y], color, (names.length === 4 ? 5 : 4.2) - lane * 0.5)
       if (!id && n.lane === lane) {
         oval(60, y, 13, 13, accent)
         label('0', 60, y, '#152033')
@@ -141,17 +143,19 @@ function handGuide(el) {
     if (now < since + 265 && !$('motion').checked) raf = requestAnimationFrame(draw)
   }
   return (n) => {
-    if (active === n && dest.length) return
+    const sameTuning = names?.length === openNames.length && names.every((v, i) => v === openNames[i])
+    if (active === n && sameTuning && dest.length) return
     cancelAnimationFrame(raf)
     const now = performance.now()
-    before = pose(now)
+    before = sameTuning ? pose(now) : []
+    names = [...openNames]
     active = n
     since = now
     const id = fingering(n)
     base = id ? n.fret - id + 1 : 1
     dest = [1, 2, 3, 4].map((j) =>
       j === id
-        ? [81 + j * 80 - 19, 43 + (5 - n.lane) * 26]
+        ? [81 + j * 80 - 19, stringY(n.lane)]
         : [75 + j * 54, 202 - Math.sin(j * 0.82) * 6],
     )
     draw(now)
@@ -162,17 +166,18 @@ function handGuide(el) {
 // remains available while loading and on devices without WebGL.
 let neckModel, neckLoading
 function showNeck(note) {
-  if (neckModel) return neckModel.update(note)
+  if (neckModel) return neckModel.update(note, openNames)
   largeHand(note)
   if (neckLoading) return
   neckLoading = import('./neck.mjs')
     .then(({ createNeck }) => {
-      neckModel = createNeck($('neck'), $('neckLabels'), colors, openNames)
+      neckModel = createNeck($('neck'), $('neckLabels'), colors)
       $('neckLegend').textContent =
         'Numbers show frets. Zero means an open string. For wide stretches and barres, follow the markers.'
       $('largeHand').hidden = true
       $('neckView').hidden = $('viewTools').hidden = false
-      neckModel.update(notes[index])
+      // The user can close the dialog and switch parts while Three.js loads.
+      if ($('fingers').open) neckModel.update(notes[index], openNames)
     })
     .catch(() => {
       $('neckView').hidden = $('viewTools').hidden = true

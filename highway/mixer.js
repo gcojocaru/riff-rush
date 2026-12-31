@@ -3,14 +3,14 @@
 ;(() => {
   const rate = 24000
   const dialog = $('mixer')
-  const colors = ['#66f5cf', '#97b7ff', '#ffcd81', '#d6a2ff', '#ff9bb6']
+  const colors = ['#66f5cf', '#97b7ff', '#ffcd81', '#d6a2ff', '#ff9bb6', '#c2dcef']
   let preview,
     resume,
     loading,
     job = 0,
     saved,
     solo = -1
-  const channels = ['Guitar', 'Bass', 'Drums', 'Vocals', 'Other'].map((part, i) => {
+  const channels = ['Guitar', 'Bass', 'Drums', 'Vocals', 'Piano', 'Other'].map((part, i) => {
     const row = document.createElement('div')
     row.className = 'fader'
     row.style.setProperty('--stem', colors[i])
@@ -150,7 +150,7 @@
         return
       }
     }
-    busy(true, loading ? 'Preparing mix…' : 'Loading five parts · 15 MB…')
+    busy(true, loading ? 'Preparing mix…' : 'Loading six parts · 18 MB…')
     try {
       if (!apply) {
         const ctx = new AudioContext()
@@ -193,13 +193,13 @@
     resume = running
     run(false)
     restore(saved)
-    busy(false, 'Mono practice mix · Other includes piano. Some instrument bleed may remain.')
+    busy(false, 'Mono practice mix · Piano is very quiet. Some instrument bleed may remain.')
     dialog.returnValue = ''
     dialog.showModal()
   }
   dialog.onclose = () => {
     job++
-    // Release the five decoded tracks after applying or dismissing the mix.
+    // Release the six decoded tracks after applying or dismissing the mix.
     loading = null
     stop()
     if (dialog.returnValue !== 'apply' && resume && !document.hidden) run(true)

@@ -1,7 +1,6 @@
 import * as T from './vendor/three.mjs'
 
 const V = (...args) => new T.Vector3(...args)
-const laneY = (lane) => (lane - 2.5) * 0.8
 const fretX = (i) => -6 + (13 * (1 - 2 ** (-i / 12))) / (1 - 2 ** (-6 / 12))
 function rosewood() {
   const canvas = document.createElement('canvas')
@@ -23,7 +22,7 @@ function rosewood() {
   tex.colorSpace = T.SRGBColorSpace
   return tex
 }
-export function createNeck(canvas, labels, colors, names) {
+export function createNeck(canvas, labels, colors) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const camera = new T.PerspectiveCamera(25, canvas.width / canvas.height, 0.1, 70)
   const scene = new T.Scene()
@@ -83,7 +82,7 @@ export function createNeck(canvas, labels, colors, names) {
       new T.CylinderGeometry(radius, radius, 14.75, 12),
       material(0xddd8cc, 0.32, 0.38),
       0.05,
-      laneY(i),
+      0,
       0.14,
     )
     wire.rotation.z = Math.PI / 2
@@ -138,6 +137,7 @@ export function createNeck(canvas, labels, colors, names) {
     drag,
     anim,
     active,
+    tuning,
     base = 1,
     start = 0,
     origin = [],
@@ -182,11 +182,15 @@ export function createNeck(canvas, labels, colors, names) {
     render()
     if (progress < 1) anim = requestAnimationFrame(animate)
   }
-  function update(note) {
-    if (active === note && tagList.length) {
+  function update(note, names) {
+    const nextTuning = names.join(',')
+    const sameTuning = tuning === nextTuning
+    if (active === note && sameTuning && tagList.length) {
       render()
       return
     }
+    tuning = nextTuning
+    const laneY = (lane) => (4 * lane) / (names.length - 1) - 2
     active = note
     const targets = note?.chord || (note ? [note] : [])
     const fretted = targets.filter((n) => n.fret).sort((a, b) => a.fret - b.fret || a.lane - b.lane)
@@ -215,10 +219,13 @@ export function createNeck(canvas, labels, colors, names) {
       })
     }
     wires.forEach((wire, lane) => {
+      wire.visible = lane < names.length
+      if (!wire.visible) return
+      wire.position.y = laneY(lane)
       const hit = targets.find((n) => n.lane === lane)
       wire.material.color.set(hit ? colors[lane] : 0xddd8cc)
       wire.material.emissive.set(hit ? colors[lane] : 0x000000).multiplyScalar(0.38)
-      wire.scale.x = wire.scale.z = hit ? 1.75 : 1
+      wire.scale.x = wire.scale.z = (hit ? 1.75 : 1) * (names.length === 4 ? 1.4 : 1)
       tag(names[lane], V(-7.78, laneY(lane), 0.12), hit ? colors[lane] : null)
     })
     for (const n of targets) {
@@ -226,7 +233,7 @@ export function createNeck(canvas, labels, colors, names) {
       tag(n.fret, V(x, laneY(n.lane), 0.2), colors[n.lane], true)
     }
     cancelAnimationFrame(anim)
-    origin = destination.length ? digits.map((d) => d.joints[3].position.clone()) : []
+    origin = sameTuning && destination.length ? digits.map((d) => d.joints[3].position.clone()) : []
     destination = digits.map((_, i) => V(-3.24 + 1.63 * i, -2.31 + Math.sin(i * 1.4) * 0.29, 1.21))
     amounts = [0, 0, 0, 0]
     // Keep the fingers in fret order. For stretches or barres that need

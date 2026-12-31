@@ -1,0 +1,27 @@
+# Virtual Band verification
+
+Serve the repository root over HTTP on localhost and run the browser regression with Node and Playwright installed.
+
+```sh
+python3 -m http.server 8814 --bind 127.0.0.1
+# In a second terminal
+node tests/virtual-band.cjs http://127.0.0.1:8814/
+```
+
+Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. The test accepts a site URL with a subdirectory. It uses an isolated browser profile, fixture charts, silent PCM, simulated MIDI and a generated microphone test tone. It checks independent section results, saved progress, MIDI release, drum remapping and simultaneous hits, voice scoring, input teardown, the mixer and performance results.
+
+## Wamintirile pilot
+
+The full recording, isolated parts, backing mixes and estimated charts share one timeline. The mixer uses six mono channels at 24 kHz. The full track and minus-one mixes are stereo at 44.1 kHz. The piano channel is nearly silent. The keyboard lesson uses the estimated guitar melody, with separate guitar guide and backing options. The drum chart reduces the kit to kick, snare and closed hi-hat. More kit roles can be mapped in imported scores.
+
+| Part | Targets | Sections | Input |
+| --- | ---: | ---: | --- |
+| Guitar | 497 | 11 | Six strings, microphone or interface |
+| Bass | 465 | 11 | Four strings, microphone or interface |
+| Keyboard | 497 | 11 | MIDI, computer keys or touch |
+| Drums | 785 groups | 11 | MIDI, computer keys or touch |
+| Vocals | 301 | 8 | Microphone for scoring, Watch without a mic |
+
+Local browser checks also exercised the supplied recording, all solo and backing choices, half and normal speed, looping, mobile layouts, library persistence and score alignment. Audio and MIDI tests used simulated devices. Physical device latency and transcription accuracy need musician review. A vocal score must have a single lead line. The reader uses alphaTab tie metadata and may treat incomplete MusicXML tie notation as separate attacks.
+
+The preceding release is `be83714`. The site is static, with matching main and gh-pages commits. To roll back this release, revert the Virtual Band commit and publish the revert to both branches. The original guitar lesson and its storage keys are retained.
