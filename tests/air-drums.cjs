@@ -66,7 +66,29 @@ const fs = require('node:fs')
             ctx.fillStyle = '#292943'
             ctx.fillRect(0, 0, 640, 360)
             if (window.photo) ctx.drawImage(photo, 72, (level - 0.4) * 360, 496, 240)
-            else
+            else if (window.pair) {
+              // Two cyan caps, smaller grip accents, and a distracting pink print.
+              ctx.fillStyle = '#ff40bc'
+              ctx.fillRect(300, 234, 55, 50)
+              for (const [x, y] of [
+                [0.413, pair.left],
+                [pair.x ?? 0.59, pair.right],
+              ]) {
+                if (!y) continue
+                ctx.fillStyle = '#0e1422'
+                ctx.fillRect(x * 640 - 14, y * 360, 28, 124)
+                ctx.fillStyle = pair.color || '#137ec0'
+                ctx.fillRect(x * 640 + 4, y * 360 + 23, 7, 25)
+                ctx.fillRect(x * 640 - 7, y * 360 + 50, 6, 33)
+                const gradient = ctx.createLinearGradient(0, y * 360 - 10, 0, y * 360 + 10)
+                gradient.addColorStop(0, pair.color || '#65d6e2')
+                gradient.addColorStop(1, pair.color || '#0092de')
+                ctx.fillStyle = gradient
+                ctx.beginPath()
+                ctx.ellipse(x * 640, y * 360, 15, 11, 0, 0, Math.PI * 2)
+                ctx.fill()
+              }
+            } else
               for (const [x, color] of [
                 [0.25, '#00ff32'],
                 [0.75, '#ff00bb'],
@@ -95,6 +117,61 @@ const fs = require('node:fs')
         return strike(n, ...args)
       }
     })
+    await p.evaluate(() => (window.pair = { left: 0.46, right: 0.46 }))
+    await click('#air-start')
+    await wait(() => $('air-detected').textContent === '2 tips tracked')
+    assert.equal(await p.locator('#air-pads button').count(), 6)
+    await snap('airBlue')
+    await p.evaluate(() => (pair.right = null))
+    await wait(() => $('air-detected').textContent === '1 tip tracked')
+    await p.evaluate(() => (pair.right = 0.46))
+    await wait(() => $('air-detected').textContent === '2 tips tracked')
+    assert.deepEqual(await p.evaluate(() => drumHits), [])
+    await p.evaluate(() => (pair.left = 0.71))
+    await wait(() => drumHits.length === 1)
+    await p.evaluate(() => (pair.right = 0.71))
+    await wait(() => drumHits.length === 2)
+    assert.deepEqual(await p.evaluate(() => drumHits), [36, 38])
+    await p.evaluate(() => (window.pair = { left: 0.46, right: 0.46, color: '#ae44ff' }))
+    await wait(() => $('air-detected').textContent === 'Show blue tips')
+    await click('#air-pick')
+    const frozen = p.locator('#air-frozen')
+    const box = await frozen.boundingBox()
+    await frozen.click({ position: { x: box.width * 0.3, y: box.height * 0.2 } })
+    assert.match(await p.locator('#air-hint').textContent(), /brighter/)
+    await frozen.click({ position: { x: box.width * 0.41, y: box.height * 0.45 } })
+    await wait(() => $('air-detected').textContent === '2 tips tracked')
+    await p.evaluate(() => (pair.left = pair.right = 0.72))
+    await wait(() => drumHits.length === 4)
+    await click('#air-reset')
+    await wait(() => $('air-detected').textContent === 'Show blue tips')
+    await p.setViewportSize({ width: 390, height: 812 })
+    await p.evaluate(() => (window.pair = { left: 0.46, right: 0.46 }))
+    await wait(() => $('air-detected').textContent === '2 tips tracked')
+    await snap('airBlueMobile')
+    await p.evaluate(() => (pair.x = 0.75))
+    await p.setViewportSize({ width: 1280, height: 800 })
+    await p.waitForTimeout(250)
+    await p.evaluate(() => {
+      drumHits.length = 0
+    })
+    await click('#toggle')
+    await wait(() => holding)
+    await p.evaluate(() => {
+      pair.left = 0.71
+      pair.right = 0.71
+    })
+    await wait(() => drumHits.length === 2 && hits === 1)
+    await click('#toggle')
+    await click('#restart')
+    await click('#air-open')
+    await p.setViewportSize({ width: 1280, height: 800 })
+    await p.evaluate(() => {
+      window.pair = null
+      drumHits.length = 0
+    })
+    await click('#air-open')
+    console.log('Matching caps, six pads, shirt rejection, one-stick grip, pick color and reset passed')
     await click('[value="tips"]')
     await click('#air-start')
     await wait(() => $('air-detected').textContent.includes('2 tips'))

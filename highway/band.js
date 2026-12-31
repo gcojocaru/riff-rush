@@ -260,7 +260,7 @@ async function startBand() {
     ['guitar', 'Alternosfera · Estimated', guitar],
     ['bass', 'Estimated bass · 4 strings', bass],
     ['keyboard', 'Guitar melody on keys', keyboard],
-    ['drums', 'Estimated kit · 3 pads', drums],
+    ['drums', 'Chart · Hi-hat, snare, kick', drums],
     ['vocals', 'Estimated lead vocal', vocals],
   ]
     .filter(([, , notes]) => notes.length)
