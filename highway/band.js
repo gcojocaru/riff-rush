@@ -33,7 +33,7 @@ function bandStrike(n, stamp = performance.now(), source = 'keys') {
     say(delta < 0 ? 'Too early' : 'Late', '#ffcc92', 400)
     return
   }
-  playedWith.add(source === 'midi' ? 'MIDI' : 'manual controls')
+  playedWith.add(source === 'midi' ? 'MIDI' : source === 'camera' ? 'camera' : 'manual controls')
   const toRole = (pitch) => (instrument === 'drums' ? bandMidi.drumPitch(pitch) : pitch)
   const goals = new Set((target.chord || [target]).map((m) => toRole(m.n)))
   const key = toRole(n)
@@ -140,6 +140,7 @@ function configureInput(part) {
     $('delay').value = delay
     $('delay').oninput()
   }
+  window.airDrums?.close()
   bandMidi.switchTo(instrument)
   window.bandVoice?.switchTo(instrument)
 }
@@ -280,6 +281,7 @@ async function startBand() {
   if (requested && requested !== instrument && partNames[requested])
     say(partNames[requested] + ' chart unavailable · Showing guitar', '#ffda94', 6000)
   const panel = params.get('panel')
+  if (panel === 'camera' && instrument === 'drums') window.airDrums?.open()
   if (panel === 'library') $('openScore').click()
   if (panel === 'sections' || panel === 'progress') openParts(panel === 'progress')
 }

@@ -25,3 +25,9 @@ The full recording, isolated parts, backing mixes and estimated charts share one
 Local browser checks also exercised the supplied recording, all solo and backing choices, half and normal speed, looping, mobile layouts, library persistence and score alignment. Audio and MIDI tests used simulated devices. Physical device latency and transcription accuracy need musician review. A vocal score must have a single lead line. The reader uses alphaTab tie metadata and may treat incomplete MusicXML tie notation as separate attacks.
 
 The preceding release is `be83714`. The site is static, with matching main and gh-pages commits. To roll back this release, revert the Virtual Band commit and publish the revert to both branches. The original guitar lesson and its storage keys are retained.
+
+## Camera drums
+
+Open `highway.html?instrument=drums&panel=camera` to choose a tracker. Camera access starts when you press **Start camera**. Hands mode estimates knuckle position. Colored tips mode follows green and hot pink tape. It needs no model. Both trackers process video on the device. Lift a marker or hand above the strike line before each downward hit. Change the height or stroke size if it is hard to reach. The track is paused initially for free play.
+
+Run `node tests/air-drums.cjs http://127.0.0.1:8814/` to test a simulated camera, audio output, simultaneous strokes, Learn scoring, denial, hand model loading and teardown. To exercise both hand strikes through the model, set `TEST_HANDS` to the path of MediaPipe's right_hands.jpg test fixture. No camera hardware is required. Verify latency, lighting, real stick grips and tracking on physical devices separately.

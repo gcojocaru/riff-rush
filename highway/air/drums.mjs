@@ -1,0 +1,389 @@
+import { Strokes, findTips } from './tracker.mjs'
+import { createKit } from './kit.mjs'
+
+const surface = $('band-midi')
+const button = document.createElement('button')
+button.id = 'air-open'
+button.innerHTML =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg> Air drums'
+surface.querySelector('.band-midi-head').append(button)
+const dialog = document.createElement('dialog')
+dialog.id = 'air-setup'
+dialog.setAttribute('aria-labelledby', 'air-title')
+dialog.innerHTML = `
+ <div class="air-cover"><form method="dialog"><button aria-label="Close air drums">${icon('x')}</button></form>
+ <small>CAMERA KIT</small><h2 id="air-title">Air drums</h2></div>
+ <div class="air-info">
+ <p>Leave room to swing. Lift above a glowing pad, then strike down through the line. Lift again to repeat. Play freely while the song is paused, or press Play to follow the beat.</p>
+ <label><input type="radio" name="tracker" value="hands" checked><span><b>Hands</b>Use bare hands or hold sticks. Follow the dots on your knuckles.</span></label>
+ <label><input type="radio" name="tracker" value="tips"><span><b>Colored stick tips</b>Wrap one tip in bright green tape and the other in hot pink. Keep those colors out of the background.</span></label>
+ <p id="air-message" role="status">Your video stays on this device. No microphone or recording. Use headphones and keep clear of the screen.</p>
+ <button id="air-start" class="primary">Start camera</button>
+ </div>`
+document.body.append(dialog)
+const panel = document.createElement('div')
+panel.id = 'air-panel'
+panel.hidden = true
+panel.innerHTML = `
+ <div id="air-view">
+ <video muted playsinline autoplay></video>
+ <canvas aria-hidden="true"></canvas>
+ <div id="air-status"><span id="air-detected"></span><span id="air-counter"></span></div>
+ <div id="air-pads"></div>
+ </div>
+ <div class="air-tools">
+ <label>Height <input id="air-line" type="range" min="35" max="78" value="64" aria-label="Strike line height"></label>
+ <select id="air-lift" aria-label="Stroke size"><option value=".044">Small strokes</option><option value=".085" selected>Normal strokes</option><option value=".145">Big strokes</option></select>
+ <select id="air-layout" aria-label="Drum layout"><option value="3">3 pads</option><option value="5">5 pads</option><option value="9">9 pads</option></select>
+ </div>`
+surface.append(panel)
+const view = $('air-view'),
+  video = view.querySelector('video'),
+  canvas = view.querySelector('canvas'),
+  ctx = canvas.getContext('2d')
+const detected = $('air-detected'),
+  counter = $('air-counter'),
+  pads = $('air-pads'),
+  start = $('air-start')
+const sample = document.createElement('canvas')
+const pixels = sample.getContext('2d', { willReadFrequently: true })
+const layouts = {
+  3: [42, 38, 36],
+  5: [49, 42, 38, 36, 45],
+  9: [49, 46, 42, 38, 36, 50, 47, 45, 51],
+}
+const names = {
+  42: 'Hi-hat',
+  38: 'Snare',
+  36: 'Kick',
+  45: 'Tom',
+  49: 'Crash',
+  46: 'Open',
+  50: 'High',
+  47: 'Mid',
+  51: 'Ride',
+}
+const colors = {
+  42: '#61ffdc',
+  38: '#ff80b0',
+  36: '#ffb365',
+  45: '#cbb0ff',
+  49: '#ffdd82',
+  46: '#99f982',
+  50: '#94eaff',
+  47: '#95baff',
+  51: '#f6e6a5',
+}
+let kit,
+  worker,
+  feed,
+  session = 0,
+  method,
+  request,
+  waiting,
+  workerReady = false
+let strokes,
+  points = [],
+  count = 0,
+  line,
+  layout,
+  lastSample = 0,
+  lastVideo = -1
+const originalButton = button.innerHTML
+const privacy = $('air-message').textContent
+const live = () => !!feed
+function resetMotion() {
+  strokes = new Strokes()
+  points = []
+}
+function adjust() {
+  line = Number($('air-line').value) / 100
+  pads.style.top = line * 100 + '%'
+  resetMotion()
+}
+function build() {
+  layout = layouts[$('air-layout').value]
+  pads.dataset.size = layout.length
+  pads.replaceChildren(
+    ...layout.map((pitch) => {
+      const pad = document.createElement('button')
+      pad.style.setProperty('--glow', colors[pitch])
+      pad.dataset.pitch = pitch
+      pad.className = [42, 46, 49, 51].includes(pitch) ? 'cymbal' : 'drum'
+      pad.innerHTML = '<span></span><b>' + names[pitch] + '</b>'
+      pad.onpointerdown = (e) => {
+        e.preventDefault()
+        bandMidi.attack(pitch, performance.now(), 'touch')
+      }
+      pad.onclick = (e) => {
+        if (!e.detail) bandMidi.attack(pitch, performance.now(), 'touch')
+      }
+      return pad
+    }),
+  )
+  adjust()
+}
+$('air-line').oninput = adjust
+$('air-layout').onchange = build
+$('air-lift').onchange = resetMotion
+
+function sound(pitch, velocity) {
+  if (!live() || document.querySelector('dialog[open]')) return
+  kit.hit(pitch, velocity / 127, audio.muted ? 0 : audio.volume)
+  count++
+  const pad = pads.querySelector('[data-pitch="' + pitch + '"]')
+  if (pad) {
+    pad.classList.add('struck')
+    clearTimeout(pad.timer)
+    pad.timer = setTimeout(() => pad.classList.remove('struck'), 135)
+  }
+}
+function close() {
+  session++
+  if (request != null) {
+    if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(request)
+    else cancelAnimationFrame(request)
+  }
+  request = null
+  worker?.terminate()
+  worker = null
+  workerReady = waiting = false
+  feed?.getTracks().forEach((t) => t.stop())
+  feed = null
+  video.srcObject = null
+  kit?.close()
+  kit = null
+  resetMotion()
+  sample.width = canvas.width = 0
+  panel.hidden = true
+  surface.classList.remove('air-active')
+  button.innerHTML = originalButton
+  start.disabled = false
+  start.textContent = 'Start camera'
+}
+function open(message = privacy) {
+  if (instrument !== 'drums') return
+  run(false)
+  $('air-message').textContent = message
+  if (!dialog.open) dialog.showModal()
+}
+function fail(id, message) {
+  if (session !== id) return
+  close()
+  open(message)
+}
+button.onclick = () => {
+  if (live()) {
+    run(false)
+    close()
+  } else open()
+}
+dialog.onclose = () => {
+  if (start.disabled && panel.hidden) close()
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    dialog.close()
+    close()
+  }
+})
+window.addEventListener('pagehide', close)
+
+function interpret(centers, stamp) {
+  if (!live() || stamp <= lastSample) return
+  lastSample = stamp
+  // Account for the same centered crop used by object-fit: cover.
+  const w = view.clientWidth,
+    h = view.clientHeight
+  const scale = Math.max(w / video.videoWidth, h / video.videoHeight)
+  const seen = centers
+    .map((p) => ({
+      ...p,
+      x: 0.5 + ((0.5 - p.x) * video.videoWidth * scale) / w,
+      y: 0.5 + ((p.y - 0.5) * video.videoHeight * scale) / h,
+    }))
+    .filter((p) => p.x >= 0 && p.x < 1 && p.y >= 0 && p.y <= 1)
+  if (document.querySelector('dialog[open]')) {
+    resetMotion()
+    return
+  }
+  points = strokes.update(seen, stamp, line, Number($('air-lift').value))
+  const item = method === 'hands' ? 'hand' : 'tip'
+  const label = points.length
+    ? points.length + ' ' + item + (points.length === 1 ? '' : 's') + ' tracked'
+    : 'Show ' + (method === 'hands' ? 'your hands' : 'pink & green tips')
+  if (detected.textContent !== label) detected.textContent = label
+  for (const p of points) {
+    if (!p.hit) continue
+    const pitch = layout[Math.floor(p.xAtLine * layout.length)]
+    bandMidi.attack(pitch, p.crossing, 'camera', Math.round(p.strength * 127))
+  }
+}
+
+function startDetector(id) {
+  if (!window.createImageBitmap || !window.OffscreenCanvas) {
+    fail(id, 'This browser cannot run hand tracking. Choose Colored stick tips instead.')
+    return
+  }
+  worker = new Worker(new URL('hands-worker.js', import.meta.url))
+  const unavailable = () =>
+    fail(id, 'Hand tracking could not start. Try Colored stick tips or use the on-screen pads.')
+  worker.onerror = unavailable
+  worker.onmessage = ({ data }) => {
+    if (id !== session) return
+    if (data.error) return unavailable()
+    if (data.ready) {
+      workerReady = true
+      detected.textContent = 'Show your hands'
+    } else {
+      waiting = false
+      interpret(data.centers, data.stamp)
+    }
+  }
+  worker.postMessage({})
+}
+function schedule(id) {
+  if (id !== session || !live()) return
+  function onFrame(stamp) {
+    if (id !== session) return
+    schedule(id)
+    if (video.readyState < 2 || lastVideo === video.currentTime || waiting || !workerReady) return
+    lastVideo = video.currentTime
+    if (!video.videoWidth || !video.videoHeight) return
+    const scale = Math.min(
+      1,
+      (method === 'hands' ? 512 : 352) / Math.max(video.videoWidth, video.videoHeight),
+    )
+    const w = Math.round(video.videoWidth * scale),
+      h = Math.round(video.videoHeight * scale)
+    if (sample.width !== w || sample.height !== h) {
+      sample.width = w
+      sample.height = h
+      resetMotion()
+    }
+    pixels.drawImage(video, 0, 0, w, h)
+    if (method === 'tips') interpret(findTips(pixels.getImageData(0, 0, w, h)), stamp)
+    else {
+      waiting = true
+      createImageBitmap(sample)
+        .then((frame) => {
+          if (id !== session) return frame.close()
+          worker.postMessage({ frame, stamp }, [frame])
+        })
+        .catch(() => fail(id, 'This browser could not process the video. Try Colored stick tips.'))
+    }
+  }
+  request = video.requestVideoFrameCallback
+    ? video.requestVideoFrameCallback(onFrame)
+    : requestAnimationFrame(onFrame)
+}
+start.onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    open('Camera access needs HTTPS or localhost and a browser with camera support.')
+    return
+  }
+  const id = ++session
+  start.disabled = true
+  start.textContent = 'Waiting for camera…'
+  method = dialog.querySelector('input:checked').value
+  try {
+    kit = createKit()
+    await kit.resume()
+    if (id !== session) return
+    const media = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'user' },
+        width: { ideal: 960 },
+        height: { ideal: 540 },
+        frameRate: { ideal: 60 },
+      },
+    })
+    if (id !== session || !dialog.open || document.hidden) {
+      media.getTracks().forEach((t) => t.stop())
+      if (id === session) close()
+      return
+    }
+    feed = media
+    media.getVideoTracks()[0].onended = () =>
+      fail(id, 'The camera disconnected. Reconnect it and try again.')
+    video.srcObject = media
+    video.muted = true
+    await video.play()
+    if (id !== session) return
+    if (!dialog.open) {
+      close()
+      return
+    }
+    start.disabled = false
+    dialog.close()
+    count = lastSample = 0
+    lastVideo = -1
+    button.textContent = 'Stop camera'
+    surface.classList.add('air-active')
+    panel.hidden = false
+    build()
+    detected.textContent = method === 'hands' ? 'Loading hand tracking…' : 'Show pink & green tips'
+    if (method === 'hands') startDetector(id)
+    else workerReady = true
+    schedule(id)
+  } catch (e) {
+    fail(
+      id,
+      e.name === 'NotAllowedError'
+        ? 'Camera access was denied. Allow camera access in your browser or close this window to play with keys.'
+        : 'Camera unavailable. Check that it is connected and free, then try again.',
+    )
+  }
+}
+
+function draw(t, notes, index, now, running) {
+  if (!live() || panel.hidden) return
+  const w = view.clientWidth,
+    h = view.clientHeight
+  const dpr = Math.min(devicePixelRatio, 2)
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
+    resetMotion()
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  const text = (running ? '' : 'Free play · ') + count + (count === 1 ? ' hit' : ' hits')
+  if (counter.textContent !== text) counter.textContent = text
+  const lane = w / layout.length
+  const goal = notes[index]
+  for (let i = 0; i < layout.length; i++) {
+    const lit =
+      running &&
+      goal &&
+      Math.abs(goal.t - t) < 0.25 &&
+      (goal.chord || [goal]).some((n) => bandMidi.drumPitch(n.n) === layout[i])
+    pads.children[i].classList.toggle('expected', !!lit)
+  }
+  // Approaching beats land on the same line the player crosses.
+  if (running)
+    for (let i = index; i < notes.length && notes[i].t - t < 1.45; i++) {
+      const note = notes[i],
+        y = h * line * (1 - Math.max(0, note.t - t) / 1.45)
+      for (const v of note.chord || [note]) {
+        const col = layout.indexOf(bandMidi.drumPitch(v.n))
+        if (col < 0) continue
+        ctx.fillStyle = colors[layout[col]]
+        ctx.beginPath()
+        ctx.roundRect((col + 0.22) * lane, y - 7, lane * 0.56, 7, 4)
+        ctx.fill()
+      }
+    }
+  if (now - lastSample < 280)
+    for (const p of points) {
+      ctx.strokeStyle = p.color === 2 ? '#ff7ed6' : p.color === 1 ? '#a4ff68' : '#7efbe3'
+      ctx.lineWidth = 3
+      ctx.fillStyle = p.armed ? ctx.strokeStyle : '#10122388'
+      ctx.beginPath()
+      ctx.arc(p.x * w, p.y * h, 10, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
+}
+window.airDrums = { close, open, live, sound, draw, resetMotion }

@@ -632,3 +632,15 @@ h2 {
     font-size: 15px;
   }
 }
+
+#air-link:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mint);
+  font-weight: 800;
+}
+#air-link:hover {
+  text-decoration: underline;
+}

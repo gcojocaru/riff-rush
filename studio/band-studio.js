@@ -116,6 +116,7 @@ function select(id) {
   ;[...floor.children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)))
   document.getElementById('selected-title').textContent = part[1]
   document.getElementById('description').textContent = part[2]
+  document.getElementById('air-link').hidden = id !== 'drums'
   let progress = 'New part'
   try {
     const value = JSON.parse(localStorage.getItem('rush:pilot:' + id))

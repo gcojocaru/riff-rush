@@ -161,6 +161,7 @@
 
   function attack(pitch, time, source, velocity = 100) {
     if (!active || dialog.open) return
+    if (active === 'drums') window.airDrums?.sound(pitch, velocity)
     const stamp = normalizedTime(time)
     if (active === 'keyboard' && source === 'midi' && !nextChord.length) {
       keyboardWindow(Array.from(held.values(), (n) => ({ n })))
@@ -196,6 +197,7 @@
   }
 
   function reset() {
+    window.airDrums?.resetMotion()
     clearControls()
     previousTargets = new Set()
     for (const button of buttons.values()) button.classList.remove('is-target')
@@ -508,6 +510,8 @@
       }
     }
     updatePads(targetPitches, now)
+    if (active === 'drums' && window.airDrums?.live())
+      return window.airDrums.draw(t, notes, index, now, running)
     if (!context) return
     const rect = fitRoll()
     const paintKey = [t, index, strikeRevision].join('/')
@@ -770,5 +774,5 @@
     if (access) refreshPorts()
   }
 
-  window.bandMidi = { switchTo, draw, reset, setup, label, drumPitch }
+  window.bandMidi = { switchTo, draw, reset, setup, label, drumPitch, attack }
 })()
