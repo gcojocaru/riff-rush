@@ -412,3 +412,96 @@
   content: ' · Lift';
   color: #ffdda4;
 }
+
+#band-midi:not(.air-active) #air-debug:not([data-review]),
+#band-midi:not([data-instrument='drums']) #air-debug,
+#air-debug-dialog [hidden] {
+  display: none;
+}
+#air-debug {
+  margin-left: auto;
+  height: 34px;
+  min-height: 34px;
+  background: #282f49;
+  color: #dfe5ff;
+  border: 1px solid #b8bfff44;
+  padding: 0 12px;
+  font-weight: 800;
+  border-radius: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#air-debug[data-recording] {
+  background: #ff8298;
+  color: #2e0a18;
+}
+#air-debug[data-review] {
+  color: var(--mint);
+}
+#air-debug-dialog {
+  width: min(94vw, 520px);
+  padding: 0;
+  overflow: auto;
+}
+#air-debug-dialog video {
+  width: 100%;
+  max-height: 40vh;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  background: black;
+}
+#air-record,
+.air-downloads a,
+#air-discard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mint);
+  color: #071512;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  height: 44px;
+  text-decoration: none;
+}
+#air-record {
+  width: 100%;
+}
+.air-downloads {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.air-downloads a {
+  flex: 1;
+  min-width: 88px;
+}
+#air-log {
+  background: #323959;
+  color: white;
+}
+#air-discard {
+  background: transparent;
+  color: #ffbdcb;
+}
+#air-summary {
+  font-weight: 800;
+  color: var(--mint);
+  margin-bottom: 6px;
+}
+#air-report,
+#air-privacy {
+  color: #c2c3db;
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  #air-debug {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  #band-midi .band-midi-head:has(#air-debug[data-review]),
+  #band-midi.air-active .band-midi-head {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+}

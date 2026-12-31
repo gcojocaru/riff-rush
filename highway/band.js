@@ -25,13 +25,13 @@ function bandStrike(n, stamp = performance.now(), source = 'keys') {
     !running ||
     document.querySelector('dialog[open]')
   )
-    return
+    return !running ? 'free play' : mode === 'watch' ? 'watch' : 'inactive'
   const target = notes[index]
-  if (!target || (lesson && index >= lesson.next) || (drill && index >= drill.next)) return
+  if (!target || (lesson && index >= lesson.next) || (drill && index >= drill.next)) return 'no target'
   const delta = timingDelta(target, Number($('delay').value), stamp)
   if (!holding && Math.abs(delta) > 165) {
     say(delta < 0 ? 'Too early' : 'Late', '#ffcc92', 400)
-    return
+    return delta < 0 ? 'early' : 'late'
   }
   playedWith.add(source === 'midi' ? 'MIDI' : source === 'camera' ? 'camera' : 'manual controls')
   const toRole = (pitch) => (instrument === 'drums' ? bandMidi.drumPitch(pitch) : pitch)
@@ -42,19 +42,20 @@ function bandStrike(n, stamp = performance.now(), source = 'keys') {
   if (!goals.has(key) || key === undefined) {
     wrong(target, 'Try ' + targetName(target))
     taps = null
-    return
+    return 'wrong pad'
   }
   if (!taps.lanes.has(key)) taps.padPoints += Math.abs(delta) < 65 ? 100 : 60
   taps.lanes.add(key)
   if (taps.lanes.size < goals.size) {
     const missing = (target.chord || [target]).filter((m) => !taps.lanes.has(toRole(m.n)))
     say('Add ' + missing.map((m) => bandMidi.label(m)).join(' · '), '#bfffea', 450)
-    return
+    return 'partial chord'
   }
   const padScore = instrument === 'drums' ? Math.round(taps.padPoints / goals.size) : undefined
   const onset = taps.delta
   taps = null
   matched(target, onset, null, padScore)
+  return 'matched'
 }
 const audioParts = {
   guitar: ['guitar.mp3', 'highway/backing.mp3'],

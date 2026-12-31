@@ -1,4 +1,5 @@
-import { Strokes, TipDetector, sampleHue } from './tracker.mjs?v=blue1'
+import { Strokes, TipDetector, sampleHue, readyLift } from './tracker.mjs?v=diag1'
+import { createDebug } from './debug.mjs?v=diag1'
 import { createKit } from './kit.mjs'
 
 const surface = $('band-midi')
@@ -14,11 +15,11 @@ dialog.innerHTML = `
  <div class="air-cover"><form method="dialog"><button aria-label="Close air drums">${icon('x')}</button></form>
  <small>CAMERA KIT</small><h2 id="air-title">Air drums</h2></div>
  <div class="air-info">
- <p>Use blunt sticks and leave room to swing. Lift until you see the dotted guides, then strike through the glowing line. Lift again to repeat.</p>
+ <p>Use blunt sticks and leave room to swing. Lift above the dashed line, then strike through the glowing line. Lift again to repeat.</p>
  <label><input type="radio" name="tracker" value="blue" checked><span><b>Matching blue tips</b>Use two cyan or blue caps. Choose Pick color for another matching pair.</span><i class="air-swatches"></i></label>
  <label><input type="radio" name="tracker" value="hands"><span><b>Hands</b>Use bare hands or hold sticks. Follow the dots on your knuckles.</span></label>
  <label><input type="radio" name="tracker" value="tips"><span><b>Green and pink tips</b>Use a different color on each stick.</span><i class="air-swatches duo"></i></label>
- <p id="air-message" role="status">Play freely while paused. Press Play for the song. Your video stays on this device. No microphone or recording.</p>
+ <p id="air-message" role="status">Play freely while paused. Press Play for the song. No microphone. Recording is off unless you start a local clip in Debug.</p>
  <button id="air-start" class="primary">Start camera</button>
  </div>`
 document.body.append(dialog)
@@ -119,6 +120,26 @@ for (const id of controls) {
     save()
   })
 }
+const debug = createDebug({
+  button,
+  view,
+  sample,
+  settings: () => ({
+    method,
+    hands: method === 'hands',
+    hue: method === 'blue' ? customHue : null,
+    line,
+    ready: line - readyLift(Number($('air-lift').value)),
+    labels: layout.map((n) => names[n]),
+    colors: layout.map((n) => colors[n]),
+    camera: [video.videoWidth, video.videoHeight],
+    view: [view.clientWidth, view.clientHeight],
+    delayMs: Number($('delay').value),
+  }),
+  lock: (disabled) => {
+    for (const el of [picker, $('air-reset'), ...controls.map((id) => $(id))]) el.disabled = disabled
+  },
+})
 function save() {
   try {
     localStorage.setItem('rush:air-kit', JSON.stringify(settings))
@@ -134,6 +155,7 @@ function finishPick() {
   picking = false
   frozen.hidden = hint.hidden = true
   view.classList.remove('picking')
+  debug.trigger.disabled = false
   colorControls()
   resetMotion()
 }
@@ -142,6 +164,7 @@ picker.onclick = () => {
   if (!live() || !sample.width) return
   if (running) run(false)
   picking = true
+  debug.trigger.disabled = true
   resetMotion()
   frozen.hidden = hint.hidden = false
   hint.textContent = 'Tap the colored cap on one stick'
@@ -215,6 +238,8 @@ function sound(pitch, velocity) {
   }
 }
 function close() {
+  if ($('air-results').hidden) debug.dialog.close()
+  debug.stop()
   session++
   if (request != null) {
     if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(request)
@@ -301,11 +326,13 @@ function interpret(centers, stamp) {
         : 'Show matching tips'
       : 'Show ' + (method === 'hands' ? 'your hands' : 'pink & green tips')
   if (detected.textContent !== label) detected.textContent = label
-  for (const p of points) {
+  const tracked = points
+  for (const p of tracked) {
     if (!p.hit) continue
     const pitch = layout[Math.floor(p.xAtLine * layout.length)]
-    bandMidi.attack(pitch, p.crossing, 'camera', Math.round(p.strength * 127))
+    p.outcome = bandMidi.attack(pitch, p.crossing, 'camera', Math.round(p.strength * 127))
   }
+  debug.frame(stamp, tracked)
 }
 
 function startDetector(id) {
@@ -460,6 +487,17 @@ function draw(t, notes, index, now, running) {
   }
   const text = (running ? '' : 'Free play · ') + count + (count === 1 ? ' hit' : ' hits')
   if (counter.textContent !== text) counter.textContent = text
+  const ready = h * (line - readyLift(Number($('air-lift').value)))
+  ctx.save()
+  ctx.setLineDash([5, 6])
+  ctx.strokeStyle = '#ffffffa6'
+  ctx.shadowColor = '#101427'
+  ctx.shadowBlur = 3
+  ctx.beginPath()
+  ctx.moveTo(0, ready)
+  ctx.lineTo(w, ready)
+  ctx.stroke()
+  ctx.restore()
   const lane = w / layout.length
   const goal = notes[index]
   for (let i = 0; i < layout.length; i++) {

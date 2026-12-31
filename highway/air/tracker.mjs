@@ -1,5 +1,6 @@
 // All coordinates are fractions of the mirrored view. Ignore detections that
 // appear below the line until the player has raised that stick again.
+export const readyLift = (lift) => lift * 0.62
 export class Strokes {
   tracks = []
   update(points, stamp, line, lift) {
@@ -13,7 +14,7 @@ export class Strokes {
           const ratio = p.span && t.span ? p.span / t.span : 1
           if (ratio < 0.42 || ratio > 2.4) continue
           const predicted = t.x + Math.max(-0.08, Math.min(0.08, t.step || 0))
-          pairs.push({ p, t, cost: (p.x - predicted) ** 2 * 4 + dy * dy + 0.015 * Math.log(ratio) ** 2 })
+          pairs.push({ p, t, cost: (p.x - predicted) ** 2 * 9 + dy * dy + 0.015 * Math.log(ratio) ** 2 })
         }
       }
     // Two identical caps can swap detection order. Prefer a complete assignment
@@ -37,19 +38,32 @@ export class Strokes {
       const t = { ...p, stamp, armed: prev?.armed || false, last: prev?.last ?? -Infinity, velocity: 0 }
       t.slot = prev?.slot
       t.step = prev ? p.x - prev.x : 0
-      if (p.y < line - lift) t.armed = true
+      if (p.y < line - readyLift(lift)) t.armed = true
+      if (!prev && p.y >= line) t.event = 'started low'
       if (prev && stamp > prev.stamp) {
         const speed = ((p.y - prev.y) * 1000) / (stamp - prev.stamp)
-        t.velocity = Math.max(speed, prev.velocity * 0.55)
-        if (t.armed && prev.y < line && p.y >= line) {
-          t.armed = false
-          if (t.velocity > lift * 5 && stamp - prev.last > 90) {
+        t.velocity = speed
+        // A tip can brake just above the line. Keep the recent downswing
+        // across slow frames, but forget it on a reversal or after 100 ms.
+        if (t.armed && speed >= 0) {
+          if (speed > lift * 5) t.swing = { stamp, speed }
+          else if (prev.swing && stamp - prev.swing.stamp <= 100) t.swing = prev.swing
+        }
+        if (prev.y < line && p.y >= line) {
+          const fraction = (line - prev.y) / (p.y - prev.y)
+          t.crossing = prev.stamp + (stamp - prev.stamp) * fraction
+          t.xAtLine = prev.x + (p.x - prev.x) * fraction
+          if (!t.armed) t.event = 'lift higher'
+          else if (!t.swing) t.event = 'too slow'
+          else if (stamp - t.last <= 75) t.event = 'too soon'
+          else {
+            t.event = 'hit'
             t.hit = true
             t.last = stamp
-            t.strength = Math.min(1, 0.36 + t.velocity * 0.17)
-            t.crossing = prev.stamp + ((stamp - prev.stamp) * (line - prev.y)) / (p.y - prev.y)
-            t.xAtLine = prev.x + ((p.x - prev.x) * (line - prev.y)) / (p.y - prev.y)
+            t.strength = Math.min(1, 0.36 + t.swing.speed * 0.17)
           }
+          t.armed = false
+          t.swing = undefined
         }
       }
       return t

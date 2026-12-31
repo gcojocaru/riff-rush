@@ -168,7 +168,7 @@
     }
     flashes.set(pitch, { time: performance.now(), velocity })
     updatePressed(pitch)
-    if (typeof bandStrike === 'function') bandStrike(pitch, stamp, source)
+    if (typeof bandStrike === 'function') return bandStrike(pitch, stamp, source)
   }
 
   function releases(collection, key) {
